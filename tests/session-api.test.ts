@@ -46,6 +46,17 @@ test('session persistence fails closed when browser storage is absent or rejects
   assert.throws(() => new SessionStore(blocked).assertCanPersist(), /storage is unavailable/i)
 })
 
+test('session loading remains safe when storage reads and cleanup both fail', () => {
+  const blocked = {
+    getItem: () => { throw new Error('read blocked') },
+    setItem: () => { throw new Error('write blocked') },
+    removeItem: () => { throw new Error('remove blocked') },
+  }
+  const store = new SessionStore(blocked)
+  assert.equal(store.load(), null)
+  assert.doesNotThrow(() => store.clear())
+})
+
 test('pairing exchange has no bearer authority; authenticated API calls use no-store and omit cookies', async () => {
   const storage = new MemoryStorage()
   const store = new SessionStore(storage)
@@ -183,4 +194,121 @@ test('all Glance API methods use the backend route and request contracts', async
   assert.equal(calls[0].body?.salon_id, undefined)
   assert.equal(calls[8].body?.recipient, undefined)
   assert.equal(store.load(), null)
+})
+
+
+test('unreadable successful idempotent writes are uncertain and retain duplicate protection', async () => {
+  const store = new SessionStore(new MemoryStorage())
+  store.save(session())
+  for (const response of [
+    new Response('not-json', { status: 200 }),
+    new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    new Response(null, { status: 204 }),
+  ]) {
+    const client = new GlanceApiClient('https://api.example', store, async () => response.clone())
+    await assert.rejects(
+      client.createManualDraft('case-1', 3, 'Exact message', 'stable-idempotency-key'),
+      (error: unknown) => {
+        assert.ok(error instanceof ApiError)
+        assert.equal(error.code, 'invalid_response')
+        assert.equal(error.uncertain, true)
+        return true
+      },
+    )
+  }
+})
+
+test('request timeout remains active while the response body is being consumed', async () => {
+  const store = new SessionStore(new MemoryStorage())
+  store.save(session())
+  const stalledBody = new ReadableStream<Uint8Array>({ pull: () => new Promise<void>(() => {}) })
+  const client = new GlanceApiClient('https://api.example', store, async () => new Response(stalledBody, { status: 200 }), 15)
+  await assert.rejects(client.getInbox(), (error: unknown) => {
+    assert.ok(error instanceof ApiError)
+    assert.equal(error.code, 'request_timeout')
+    assert.equal(error.uncertain, true)
+    return true
+  })
+})
+
+test('caller cancellation remains active during response-body consumption and marks writes uncertain', async () => {
+  const store = new SessionStore(new MemoryStorage())
+  store.save(session())
+  const abort = new AbortController()
+  const stalledBody = new ReadableStream<Uint8Array>({ pull: () => new Promise<void>(() => {}) })
+  const client = new GlanceApiClient('https://api.example', store, async () => new Response(stalledBody, { status: 200 }), 2_000)
+  const pending = client.approveReply('case-1', 3, 'draft-1', 'Exact message', 'same-key', abort.signal)
+  setTimeout(() => abort.abort(), 5)
+  await assert.rejects(pending, (error: unknown) => {
+    assert.ok(error instanceof ApiError)
+    assert.equal(error.code, 'request_cancelled')
+    assert.equal(error.uncertain, true)
+    return true
+  })
+})
+
+test('Retry-After is capped so a hostile or buggy server cannot stall retries indefinitely', () => {
+  assert.equal(parseRetryAfter('999999999'), 3_600)
+  assert.equal(parseRetryAfter('Wed, 21 Oct 2099 07:28:00 GMT', Date.parse('Wed, 21 Oct 2015 07:27:00 GMT')), 3_600)
+  assert.equal(parseRetryAfter('30'), 30)
+})
+
+function conditionalClient(responses: Array<{ status: number; etag?: string; body?: unknown }>) {
+  const storage = new MemoryStorage()
+  const store = new SessionStore(storage)
+  store.save(session('conditional-token'))
+  const seen: Array<string | null> = []
+  let call = 0
+  const fetcher = (async (_url: string, init?: RequestInit) => {
+    seen.push(new Headers(init?.headers).get('If-None-Match'))
+    const next = responses[Math.min(call++, responses.length - 1)]
+    const headers = new Headers(next.etag ? { ETag: next.etag } : {})
+    return new Response(next.status === 304 ? null : JSON.stringify({ data: next.body }), { status: next.status, headers })
+  }) as unknown as typeof fetch
+  return { client: new GlanceApiClient('https://api.example/api/v1/glance', store, fetcher), seen, store }
+}
+
+const sampleInbox = (version: number) => ({
+  items: [{ case_id: 'case-1', version, status: 'open', category: 'complaint', created_at: new Date().toISOString(),
+    customer_label: 'Customer', channel: 'telegram', preview: 'Hello' }],
+  open_count: 1, has_more: false, next_cursor: null,
+})
+
+test('conditional GET: sends If-None-Match after an ETag, reuses the cached body on 304, and hands out copies', async () => {
+  const { client, seen } = conditionalClient([
+    { status: 200, etag: '"v1"', body: sampleInbox(1) },
+    { status: 304 },
+    { status: 200, etag: '"v2"', body: sampleInbox(2) },
+    { status: 304 },
+  ])
+  const first = await client.getInbox()
+  first.items.length = 0 // callers mutate what they receive
+  const second = await client.getInbox()
+  assert.equal(second.items.length, 1, 'cached body must not be affected by caller mutation')
+  assert.equal(second.items[0].version, 1)
+  const third = await client.getInbox()
+  assert.equal(third.items[0].version, 2)
+  const fourth = await client.getInbox()
+  assert.equal(fourth.items[0].version, 2)
+  assert.deepEqual(seen, [null, '"v1"', '"v1"', '"v2"'])
+})
+
+test('conditional GET stays off when the server sends no ETag, and never crosses sessions', async () => {
+  const plain = conditionalClient([{ status: 200, body: sampleInbox(1) }])
+  await plain.client.getInbox()
+  await plain.client.getInbox()
+  assert.deepEqual(plain.seen, [null, null], 'a server without ETag support must keep working unchanged')
+
+  const { client, seen, store } = conditionalClient([{ status: 200, etag: '"v1"', body: sampleInbox(1) }])
+  await client.getInbox()
+  store.save(session('a-different-owner'))
+  await client.getInbox()
+  assert.deepEqual(seen, [null, null], 'a cached body must never be offered to a different token')
+})
+
+test('revoking drops cached response bodies', async () => {
+  const { client, seen } = conditionalClient([{ status: 200, etag: '"v1"', body: sampleInbox(1) }, { status: 204 }])
+  await client.getInbox()
+  await client.revokeCurrentSession().catch(() => {})
+  assert.equal(seen.length, 2)
 })

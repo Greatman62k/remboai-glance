@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="576" height="288" viewBox="0 0 576 288">
+<title>Inbox — proposed G2 layout</title>
+<rect width="576" height="288" fill="#000000"/>
+<style>
+text{font-family:'Noto Sans',Arial,sans-serif;} .tiny{font-size:12px;letter-spacing:1px;} .row{font-size:17px;} .title{font-size:21px;} .clock{font-size:29px;font-family:'DejaVu Sans Mono',monospace;} .bright{fill:#b9ffc6;} .muted{fill:#5aa56c;} .dim{stroke:#305e3c;stroke-width:1;fill:none;} .panel{fill:none;stroke:#4c915a;stroke-width:1;} .active{fill:none;stroke:#7edc92;stroke-width:2;} .selected{fill:none;stroke:#4c915a;stroke-width:1.3;}
+</style>
+<text x="24" y="30" class="muted tiny">REMBOAI / GLANCE</text><text x="380" y="30" class="bright tiny">INBOX</text><path d="M24 43H552" class="dim"/><text x="24" y="66" class="muted tiny">03 OPEN / 01 NEEDS ATTENTION</text><rect x="24" y="76" width="528" height="41" class="selected"/><text x="40" y="103" class="bright row">&gt; AMINA K. | BOOKING TIME</text><text x="40" y="156" class="row">JAMES M. | LATE ARRIVAL</text><text x="40" y="200" class="row">NIA W. | SERVICE FOLLOW-UP</text><text x="40" y="244" class="row">MUSA N. | BOOKING QUESTION</text><path d="M24 247H552" class="dim"/><text x="24" y="274" class="muted tiny">TAP OPEN CASE</text><text x="447" y="274" class="muted tiny">SWIPE BROWSE</text>
+</svg>

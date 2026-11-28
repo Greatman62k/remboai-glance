@@ -35,3 +35,24 @@ test('workspace clears after leaving the case and rejects malformed snapshots', 
   assert.equal(workspace.load(), null)
   assert.equal(storage.getItem(WORKSPACE_STORAGE_KEY), null)
 })
+
+
+test('workspace clears structurally invalid snapshots rather than retrying them on every launch', () => {
+  const storage = new MemoryStorage()
+  const workspace = new WorkspaceStore(storage)
+  storage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({ case_id: '', view: 'unknown', draft: null }))
+  assert.equal(workspace.load(), null)
+  assert.equal(storage.getItem(WORKSPACE_STORAGE_KEY), null)
+})
+
+
+test('workspace rejects a persisted draft that fails the API runtime schema', () => {
+  const storage = new MemoryStorage()
+  const workspace = new WorkspaceStore(storage)
+  storage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({
+    case_id: 'case-a',
+    view: 'draft',
+    draft: { draft_id: 'draft-a', based_on_version: -1, text: 'Invalid', source: 'owner', expires_at: new Date().toISOString() },
+  }))
+  assert.deepEqual(workspace.load(), { case_id: 'case-a', draft: null, view: 'draft' })
+})

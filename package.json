@@ -9,7 +9,12 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "tsx --test tests/*.test.ts",
-    "docs:tree": "node scripts/update-readme-tree.mjs"
+    "docs:tree": "node scripts/update-readme-tree.mjs",
+    "typecheck:core": "tsc --noEmit -p tsconfig.core.json",
+    "check": "npm run typecheck:core && npm test && npm run build && npm run check:csp && npm run check:manifest",
+    "check:csp": "node scripts/check-production-csp.mjs",
+    "check:manifest": "tsx scripts/check-app-manifest.ts",
+    "pack": "npm run build && npm run check:csp && npm run check:manifest && evenhub pack app.json dist -o remboai-glance.ehpk"
   },
   "devDependencies": {
     "@evenrealities/evenhub-cli": "^0.2.0",
@@ -20,5 +25,8 @@
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

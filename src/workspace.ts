@@ -1,4 +1,5 @@
 import type { StorageLike } from './session.ts'
+import { isDraftData } from './api-validation.ts'
 import type { DraftData } from './types.ts'
 
 export const WORKSPACE_STORAGE_KEY = 'remboai-glance.workspace.v1'
@@ -30,15 +31,11 @@ export class WorkspaceStore {
     try {
       const value = JSON.parse(this.storage.getItem(this.key) ?? 'null') as Partial<WorkspaceSnapshot> | null
       if (!value || typeof value.case_id !== 'string' || !value.case_id ||
-          !['case', 'draft', 'status'].includes(value.view ?? '')) return null
-      let draft: DraftData | null = null
-      if (value.draft && typeof value.draft === 'object') {
-        const candidate = value.draft as DraftData
-        if (typeof candidate.draft_id === 'string' && typeof candidate.text === 'string' &&
-            typeof candidate.based_on_version === 'number' &&
-            (candidate.source === 'ai' || candidate.source === 'owner') &&
-            Number.isFinite(Date.parse(candidate.expires_at))) draft = candidate
+          !['case', 'draft', 'status'].includes(value.view ?? '')) {
+        this.clear()
+        return null
       }
+      const draft: DraftData | null = isDraftData(value.draft) ? value.draft : null
       return { case_id: value.case_id, draft, view: value.view as WorkspaceView }
     } catch {
       this.clear()

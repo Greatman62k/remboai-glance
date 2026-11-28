@@ -37,6 +37,11 @@ export function normalizeOwnerText(value: string, maxLength: number): string {
   if ([...text].some((char) => /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(char))) {
     throw new Error('Text contains a control character that cannot be sent.')
   }
+  // Lone surrogates cannot be encoded as UTF-8 by the backend or provider, and bidi
+  // override/isolate controls can make the customer see different text than the owner reviewed.
+  if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]|[\u202A-\u202E\u2066-\u2069]/.test(text)) {
+    throw new Error('Text contains a character that cannot be sent safely.')
+  }
   return text
 }
 
@@ -255,11 +260,12 @@ export function summarizeCase(caseData: CaseData): string {
   const message = [...caseData.context].reverse().find((item) => item.actor === 'customer')
   if (!message) return 'A customer request needs your attention.'
   const normalized = message.text.replace(/\s+/g, ' ').trim()
-  return normalized.length > 150 ? `${normalized.slice(0, 147).trimEnd()}…` : normalized
+  const points = [...normalized]
+  return points.length > 150 ? `${points.slice(0, 147).join('').trimEnd()}…` : normalized
 }
 
 export function messagePage<T>(items: readonly T[], page: number, pageSize = CONTEXT_PAGE_SIZE): T[] {
   const pages = Math.max(1, Math.ceil(items.length / pageSize))
-  const safePage = Math.min(Math.max(0, page), pages - 1)
+  const safePage = Math.min(Math.max(0, Number.isFinite(page) ? Math.floor(page) : 0), pages - 1)
   return items.slice(safePage * pageSize, (safePage + 1) * pageSize)
 }

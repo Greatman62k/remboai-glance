@@ -37,6 +37,9 @@ certificates/
 *.jks
 *.keystore
 
+# Packaged Even Hub artifacts
+*.ehpk
+
 # Local simulator artifacts and private test media
 .simulator/
 simulator-artifacts/

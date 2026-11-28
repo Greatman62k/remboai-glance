@@ -60,7 +60,7 @@ function makeHarness(options: {
     replaceGlobal('document', documentMock),
     replaceGlobal('window', windowMock),
   ]
-  const root = { innerHTML: '', addEventListener() {}, querySelector() { return null } }
+  const root = { innerHTML: '', addEventListener() {}, removeEventListener() {}, querySelector() { return null } }
   const app = new GlanceAppController(root as unknown as HTMLElement, 'https://api.example/api/v1/glance')
   app.sessions.save({ access_token: 'synthetic-test-token', expires_at: new Date(Date.now() + 60_000).toISOString(), salon: { name: 'Synthetic salon' } })
   app.state.sessionPresent = true

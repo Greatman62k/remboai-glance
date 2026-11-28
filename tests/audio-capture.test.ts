@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { runtimeMetrics } from '../src/runtime-metrics.ts'
 import { AudioInputSource } from '@evenrealities/even_hub_sdk'
 import {
   AUDIO_STREAM_IDLE_MS,
@@ -242,4 +243,76 @@ test('failed activation retains control after an unconfirmed shutdown and retrie
   assert.equal(await capture.cancel(), true)
   assert.equal(capture.phase, 'idle')
   assert.equal(closeCount, 3)
+})
+
+test('cancel does not report a closed microphone when a late open cannot be closed again', async () => {
+  const capture = new G2PcmCapture(new FakeScheduler())
+  let finishOpen!: (opened: boolean) => void
+  const calls: boolean[] = []
+  const control = (open: boolean): Promise<boolean> => {
+    calls.push(open)
+    if (open) return new Promise<boolean>((resolve) => { finishOpen = resolve })
+    // First close is acknowledged; the close issued after the late open is not.
+    return Promise.resolve(calls.filter((value) => !value).length === 1)
+  }
+  const starting = capture.start(control, () => {})
+  const cancelling = capture.cancel()
+  finishOpen(true) // the device opened after cancel() already asked it to close
+  assert.equal(await starting, false)
+  assert.equal(await cancelling, false, 'a possibly-open microphone must not be reported as closed')
+  assert.equal(capture.phase, 'error')
+})
+
+test('input levels reflect measured audio: silence is flat and loud audio is visible', async () => {
+  const capture = new G2PcmCapture(new FakeScheduler())
+  const { control } = makeControl()
+  await capture.start(control, () => {})
+  const silence = new Uint8Array(3200)
+  capture.receive(AudioInputSource.Glasses, silence)
+  assert.deepEqual(capture.levels, [0])
+
+  const loud = new Uint8Array(3200)
+  const view = new DataView(loud.buffer)
+  for (let offset = 0; offset < loud.byteLength; offset += 2) view.setInt16(offset, 24_000, true)
+  capture.receive(AudioInputSource.Glasses, loud)
+  assert.ok(capture.levels[1] > 0.7, `loud level was ${capture.levels[1]}`)
+  assert.ok(capture.levels.every((level) => level >= 0 && level <= 1))
+  await capture.cancel()
+  assert.deepEqual(capture.levels, [], 'levels are cleared with the buffer')
+})
+
+test('audio that arrives after Stop but before the device acknowledges the close is kept', async () => {
+  const capture = new G2PcmCapture(new FakeScheduler())
+  let finishClose!: (closed: boolean) => void
+  const control = (open: boolean): Promise<boolean> =>
+    open ? Promise.resolve(true) : new Promise<boolean>((resolve) => { finishClose = resolve })
+  await capture.start(control, () => {})
+  capture.receive(AudioInputSource.Glasses, new Uint8Array([1, 2, 3, 4]))
+  const stopping = capture.stop()
+  // In flight from the glasses when Stop was pressed:
+  assert.deepEqual(capture.receive(AudioInputSource.Glasses, new Uint8Array([5, 6])), { acceptedBytes: 2, ignored: false })
+  finishClose(true)
+  const result = await stopping
+  assert.deepEqual([...result!.pcm], [1, 2, 3, 4, 5, 6])
+  assert.deepEqual(capture.receive(AudioInputSource.Glasses, new Uint8Array([7, 8])), { acceptedBytes: 0, ignored: true }, 'nothing after the close')
+})
+
+test('a duration or size stop gets no tail, and odd chunks are counted as invalid audio', async () => {
+  const scheduler = new FakeScheduler()
+  const capture = new G2PcmCapture(scheduler)
+  const { control } = makeControl()
+  const stops: CaptureStopRequest[] = []
+  await capture.start(control, (reason) => stops.push(reason))
+  const before = runtimeMetrics.snapshot().invalidAudioChunks
+  capture.receive(AudioInputSource.Glasses, new Uint8Array([1, 2, 3]))
+  assert.deepEqual(stops, ['invalid_audio'])
+  assert.equal(runtimeMetrics.snapshot().invalidAudioChunks, before + 1)
+  await capture.cancel()
+
+  const limited = new G2PcmCapture(new FakeScheduler())
+  await limited.start(control, () => {})
+  limited.receive(AudioInputSource.Glasses, new Uint8Array(MAX_CAPTURE_BYTES))
+  const stopping = limited.stop('size_limit')
+  assert.deepEqual(limited.receive(AudioInputSource.Glasses, new Uint8Array([1, 2])), { acceptedBytes: 0, ignored: true })
+  await stopping
 })

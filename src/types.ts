@@ -33,7 +33,7 @@ export interface InboxData {
   items: InboxItem[]
   open_count: number
   has_more: boolean
-  next_cursor: null
+  next_cursor: string | null
 }
 
 export interface AttentionItem {

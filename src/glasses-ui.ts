@@ -17,6 +17,8 @@ export interface GlassesState extends AppStateView {
   manualMode: boolean
   voicePhase: 'idle' | 'starting' | 'recording' | 'stopping' | 'transcribing' | 'transcript_ready' | 'error'
   voiceDurationMs: number
+  /** Recent real microphone levels, 0..1, newest last. Empty until audio arrives. */
+  voiceLevels?: readonly number[]
   voiceTranscriptionDurationMs: number | null
   voiceTranscript: string
   voiceSimulation: boolean
@@ -39,6 +41,7 @@ export interface GlassesPage {
 }
 
 const SAFE_X = 24
+const MAX_LIST_ITEMS = 20
 const SAFE_WIDTH = 528
 export const CHARS_PER_LINE = 52
 export const HEADER_CHARS = 52
@@ -126,6 +129,9 @@ export const G2_MENU = {
 
 function normalizedFirmwareText(value: string): string {
   return value.normalize('NFKD')
+    // Line endings and tabs are layout, not unsupported characters.
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, ' ')
     .replace(/\p{M}/gu, '')
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')
@@ -146,7 +152,8 @@ function firmwareText(value: string): string {
 function asciiFirmwareText(value: string): string {
   return normalizedFirmwareText(value)
     .replace(/\u25cf/g, '*')
-    .replace(/[^\x20-\x7e\n]/g, '?')
+    // `u` matters: one astral character (emoji) must become one placeholder, not two.
+    .replace(/[^\x20-\x7e\n]/gu, '?')
 }
 
 /** Returns the ASCII display copy used to check exact customer text for safe review. */
@@ -192,6 +199,14 @@ export function wrapGlassesPreview(value: string, maxLines = 3, lineChars = CHAR
 }
 
 /** Wraps every character in order; the returned pages are the text shown for exact review. */
+/** Move a split point so it never falls between the halves of a surrogate pair. */
+function pairSafeSplit(text: string, index: number): number {
+  const high = text.charCodeAt(index - 1)
+  const low = text.charCodeAt(index)
+  if (high >= 0xD800 && high <= 0xDBFF && low >= 0xDC00 && low <= 0xDFFF) return index > 1 ? index - 1 : index + 1
+  return index
+}
+
 export function paginateGlassesText(value: string, lineChars = CHARS_PER_LINE, linesPerPage = REVIEW_LINES): string[] {
   const source = value.replace(/\r\n?/g, '\n')
   const lines: string[] = []
@@ -200,7 +215,7 @@ export function paginateGlassesText(value: string, lineChars = CHARS_PER_LINE, l
     if (!rest) { lines.push(''); continue }
     while (rest.length > lineChars) {
       let splitAt = rest.lastIndexOf(' ', lineChars)
-      if (splitAt < 1) splitAt = lineChars
+      if (splitAt < 1) splitAt = pairSafeSplit(rest, lineChars)
       lines.push(rest.slice(0, splitAt))
       rest = rest.slice(splitAt).replace(/^ /, '')
     }
@@ -445,7 +460,7 @@ function attentionMark(category: string): string {
 }
 
 function inboxPage(state: GlassesState): GlassesPage {
-  const items = (state.inbox?.items ?? []).slice(0, 20)
+  const items = (state.inbox?.items ?? []).slice(0, MAX_LIST_ITEMS)
   const selectedIndex = items.length ? Math.min(Math.max(0, state.selectedIndex), items.length - 1) : 0
   const selected = items[selectedIndex]
   const count = state.inbox?.open_count ?? 0
@@ -489,10 +504,10 @@ function scheduleTime(iso: string, timezone: string): string {
   if (!Number.isFinite(value.getTime())) return '--:--'
   try {
     return new Intl.DateTimeFormat('en', {
-      hour: '2-digit', minute: '2-digit', hour12: false, timeZone: timezone,
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: timezone,
     }).format(value)
   } catch {
-    return new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit', hour12: false }).format(value)
+    return '--:--'
   }
 }
 
@@ -517,12 +532,15 @@ function schedulePage(state: GlassesState): GlassesPage {
     'schedule', header, 'No active bookings.\nYour program is clear.',
     actionFooter(selected, labels.length, labels[selected]), 'Hold for actions', { menu: actions, key: 'empty' },
   )
-  const rows = schedule.items.map((item) => compactLine(
+  // The validator accepts up to 100 bookings but a native G2 list holds 20; more would be
+  // rejected by the bridge and take the whole display down.
+  const visibleItems = schedule.items.slice(0, MAX_LIST_ITEMS)
+  const rows = visibleItems.map((item) => compactLine(
     `${scheduleTime(item.starts_at, schedule.timezone)}  ${item.customer_label}  |  ${item.service} - ${item.staff}`,
     CHARS_PER_LINE,
   ))
-  const first = schedule.items[0]
-  const last = schedule.items.at(-1)
+  const first = visibleItems[0]
+  const last = visibleItems.at(-1)
   const summary = compactLine(
     `${schedule.count} shown${schedule.has_more ? '  |  More' : ''}  ${scheduleTime(first.starts_at, schedule.timezone)}-${scheduleTime(last?.ends_at ?? last?.starts_at ?? first.ends_at, schedule.timezone)}`,
     CHARS_PER_LINE,
@@ -625,10 +643,12 @@ function formatDuration(milliseconds: number): string {
 
 const METER_LEVELS = '▁▂▃▄▅▆▇█'
 
-function levelMeter(milliseconds: number, width = 24): string {
-  const t = milliseconds / 140
+/** Draws measured microphone input; silence is a flat line, never an animation implying sound. */
+function levelMeter(levels: readonly number[] = [], width = 24): string {
+  const recent = levels.slice(-width)
   return Array.from({ length: width }, (_, index) => {
-    const level = Math.abs(Math.sin(t + index * 0.55) * Math.cos(t * 0.37 + index * 0.21))
+    const raw = recent[index - (width - recent.length)] ?? 0
+    const level = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 0
     return METER_LEVELS[Math.min(7, Math.floor(level * 8))]
   }).join('')
 }
@@ -659,7 +679,7 @@ function voicePage(state: GlassesState): GlassesPage {
   if (phase === 'recording') {
     const body = state.voiceSimulation
       ? `${formatDuration(state.voiceDurationMs)} / 00:40\nSimulation only\n${progressBar(state.voiceDurationMs / 40_000)}`
-      : `${formatDuration(state.voiceDurationMs)} / 00:40\n${levelMeter(state.voiceDurationMs)}\n${progressBar(state.voiceDurationMs / 40_000)}`
+      : `${formatDuration(state.voiceDurationMs)} / 00:40\n${levelMeter(state.voiceLevels)}\n${progressBar(state.voiceDurationMs / 40_000)}`
     return pageWithZones('voice-recording', appHeader(state, `Voice input | ${state.voiceSimulation ? `${G2_MARK.micOff} Simulation` : `${G2_MARK.micOn} Recording`}`),
       body, state.voiceSimulation ? 'No audio buffered' : 'Audio stays in memory', 'Use menu to stop', {
         recording: true,

@@ -6,6 +6,7 @@ import { GlanceAppController } from '../src/app.ts'
 import { DemoFixtures, FIXTURE_CASE_ID } from '../src/demo-fixtures.ts'
 import { parseEvenHubEvent } from '../src/evenhub-events.ts'
 import { G2_MENU } from '../src/glasses-ui.ts'
+import { renderPhoneUI } from '../src/phone-ui.ts'
 import type { CaseData, DraftData } from '../src/types.ts'
 
 class MemoryStorage {
@@ -57,6 +58,7 @@ function makeApp(api: GlanceApi) {
   const root = {
     innerHTML: '',
     addEventListener() {},
+    removeEventListener() {},
     querySelector() { return null },
   }
   const app = new GlanceAppController(root as unknown as HTMLElement, 'https://api.example/api/v1/glance')
@@ -808,7 +810,12 @@ test('development demo labels voice as simulated and keeps explicit choices on f
     app.state.screen = 'case'
     ;(app as unknown as { showDemoTranscript(): void }).showDemoTranscript()
     assert.equal(app.state.voiceSimulation, true)
-    const transcriptScreen = (app as unknown as { renderVoice(): string }).renderVoice()
+    const transcriptScreen = renderPhoneUI(app.state, {
+      demoFixturesEnabled: false,
+      resolveReasons: [],
+      canRetrySameAction: () => false,
+      uncertainNote: () => '',
+    })
     assert.match(transcriptScreen, /Simulated transcript · fixture only/)
     assert.match(transcriptScreen, /no microphone or ASR was used/i)
 
@@ -862,6 +869,160 @@ test('failed transcription releases captured PCM after the microphone has closed
     assert.equal(app.state.voiceTranscript, '')
     assert.equal((app as unknown as { voiceCapture: { byteLength: number } }).voiceCapture.byteLength, 0)
     assert.equal([...local.values.values(), ...session.values.values()].some((value) => value.includes('9876')), false)
+  } finally {
+    await app.dispose()
+    restore()
+  }
+})
+
+test('a throwing teardown step cannot skip microphone shutdown during dispose', async () => {
+  const api = { getCase: async () => ({ ...caseData }) } as unknown as GlanceApi
+  const { app, restore } = makeApp(api)
+  const audioCalls: boolean[] = []
+  app.setAudioControl(async (open) => { audioCalls.push(open); return true })
+  try {
+    app.state.glassesAvailable = true
+    await startVoiceThroughG2(app)
+    ;(app as unknown as { root: { removeEventListener(): void } }).root.removeEventListener = () => {
+      throw new Error('simulated teardown failure')
+    }
+    await assert.rejects(app.dispose(), /simulated teardown failure/)
+    assert.deepEqual(audioCalls, [true, false])
+  } finally {
+    restore()
+  }
+})
+
+test('explicit revoke wipes pending-action payloads, workspace and session from storage', async () => {
+  const api = { getCase: async () => ({ ...caseData }) } as unknown as GlanceApi
+  const { app, local, restore } = makeApp(api)
+  try {
+    const internals = app as unknown as {
+      keys: { acquire(scope: string, payload: unknown): string }
+      liveApi: { revokeCurrentSession(): Promise<void>; forgetCachedResponses(): void }
+      revokeCurrentDevice(): Promise<void>
+    }
+    internals.keys.acquire('approve:case-1', { text: 'private customer-facing reply' })
+    assert.ok(local.getItem('remboai-glance.pending-actions.v1')?.includes('private customer-facing reply'))
+    internals.liveApi = { revokeCurrentSession: async () => { app.sessions.clear() }, forgetCachedResponses() {} }
+    await internals.revokeCurrentDevice()
+    assert.equal(local.getItem('remboai-glance.pending-actions.v1'), null)
+    assert.equal(local.getItem('remboai-glance.session.v1'), null)
+    assert.equal(app.state.sessionPresent, false)
+  } finally {
+    await app.dispose()
+    restore()
+  }
+})
+
+test('two approval inputs in the same tick send at most one approval request', async () => {
+  const now = new Date().toISOString()
+  let approvals = 0
+  let getCaseCalls = 0
+  const api = {
+    getCase: async () => {
+      // The second caller's refresh resolves only after the first approval has fully completed.
+      if (++getCaseCalls === 2) await new Promise((resolve) => setTimeout(resolve, 40))
+      return { ...caseData }
+    },
+    approveReply: async () => { approvals++; return { reply_id: 'reply-1', case_version: 6 } },
+    getReply: async () => ({ reply_id: 'reply-1', case_id: caseData.case_id, state: 'queued', delivery: 'unconfirmed',
+      error_category: null, created_at: now, updated_at: now, submitted_at: null, delivered_at: null, failed_at: null }),
+  } as unknown as GlanceApi
+  const { app, restore } = makeApp(api)
+  try {
+    const internals = app as unknown as {
+      approvalSnapshot: string; approvalDraftSnapshot: string; approveExactText(): Promise<void>
+    }
+    app.state.caseData = { ...caseData }
+    app.state.draft = { draft_id: 'draft-1', based_on_version: caseData.version, text: 'Hello there', source: 'ai', expires_at: new Date(Date.now() + 60_000).toISOString() } as DraftData
+    app.state.approvalText = 'Hello there'
+    app.state.reviewedExactText = true
+    internals.approvalSnapshot = 'Hello there'
+    internals.approvalDraftSnapshot = 'draft-1'
+    await Promise.all([internals.approveExactText(), internals.approveExactText()])
+    assert.equal(approvals, 1)
+  } finally {
+    await app.dispose()
+    restore()
+  }
+})
+
+test('two draft requests in the same tick create one draft', async () => {
+  const now = new Date().toISOString()
+  let creates = 0
+  let getCaseCalls = 0
+  const api = {
+    getCase: async () => {
+      if (++getCaseCalls === 2) await new Promise((resolve) => setTimeout(resolve, 40))
+      return { ...caseData }
+    },
+    createDraft: async () => {
+      creates++
+      return { draft_id: `draft-${creates}`, based_on_version: caseData.version, text: 'Hello', source: 'ai', expires_at: new Date(Date.now() + 60_000).toISOString() }
+    },
+  } as unknown as GlanceApi
+  const { app, restore } = makeApp(api)
+  try {
+    app.state.caseData = { ...caseData }
+    const generate = () => (app as unknown as { generateDraft(): Promise<void> }).generateDraft()
+    await Promise.all([generate(), generate()])
+    assert.equal(creates, 1)
+    void now
+  } finally {
+    await app.dispose()
+    restore()
+  }
+})
+
+test('a revoke that cannot reach the server offers local removal; a definitive refusal does not', async () => {
+  for (const [code, status, expectOffer] of [['network_error', 0, true], ['request_timeout', 0, true], ['http_503', 503, true], ['forbidden', 403, false]] as const) {
+    const api = { getCase: async () => ({ ...caseData }) } as unknown as GlanceApi
+    const { app, restore } = makeApp(api)
+    try {
+      const internals = app as unknown as {
+        liveApi: { revokeCurrentSession(): Promise<void>; forgetCachedResponses(): void }
+        revokeCurrentDevice(): Promise<void>
+      }
+      internals.liveApi = {
+        revokeCurrentSession: async () => { throw new ApiError(code, status, 'x', null, null, true) },
+        forgetCachedResponses() {},
+      }
+      await internals.revokeCurrentDevice()
+      assert.equal(app.state.revokeFailed, expectOffer, `${code}`)
+      assert.equal(app.state.sessionPresent, true, 'a failed revoke must keep the session until the owner chooses')
+    } finally {
+      await app.dispose()
+      restore()
+    }
+  }
+})
+
+test('forget-device wipes the session, workspace, pending payloads and cached bodies, and says the server session is still valid', async () => {
+  const api = { getCase: async () => ({ ...caseData }) } as unknown as GlanceApi
+  const { app, local, restore } = makeApp(api)
+  try {
+    let cacheCleared = 0
+    const internals = app as unknown as {
+      keys: { acquire(scope: string, payload: unknown): string }
+      liveApi: { revokeCurrentSession(): Promise<void>; forgetCachedResponses(): void }
+      forgetDeviceLocally(): Promise<void>
+    }
+    internals.liveApi = { revokeCurrentSession: async () => {}, forgetCachedResponses: () => { cacheCleared++ } }
+    internals.keys.acquire('approve:case-1', { text: 'private customer-facing reply' })
+    // Not offered unless a revoke actually failed to reach the server.
+    await internals.forgetDeviceLocally()
+    assert.equal(app.state.sessionPresent, true)
+
+    app.state.revokeFailed = true
+    await internals.forgetDeviceLocally()
+    assert.equal(app.state.sessionPresent, false)
+    assert.equal(app.state.revokeFailed, false)
+    assert.equal(local.getItem('remboai-glance.session.v1'), null)
+    assert.equal(local.getItem('remboai-glance.pending-actions.v1'), null)
+    assert.equal(cacheCleared, 1)
+    assert.match(app.state.message, /NOT revoked/)
+    assert.match(app.state.message, /check the case before re-sending/i)
   } finally {
     await app.dispose()
     restore()

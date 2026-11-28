@@ -50,6 +50,9 @@ export class G2PcmCapture {
   private cancelling: Promise<boolean> | null = null
   private generation = 0
   private stopRequested = false
+  /** A microphone opened after cancel() and could not be closed again. */
+  private lateOpenCloseFailed = false
+  private levelHistory: number[] = []
   private durationTimer: ReturnType<typeof setTimeout> | null = null
   private idleTimer: ReturnType<typeof setTimeout> | null = null
   private onStopRequested: ((reason: CaptureStopRequest) => void) | null = null
@@ -105,7 +108,12 @@ export class G2PcmCapture {
       }
 
       if (generation !== this.generation) {
-        if (opened) await Promise.resolve(control(false)).catch(() => false)
+        if (opened) {
+          // cancel() already ran, but the device opened anyway. If this second close is not
+          // confirmed the microphone may still be live, and cancel() must not report success.
+          const closedAgain = await Promise.resolve(control(false)).then((value) => value === true, () => false)
+          if (!closedAgain) this.lateOpenCloseFailed = true
+        }
         return false
       }
       if (!opened) {
@@ -131,10 +139,14 @@ export class G2PcmCapture {
   }
 
   receive(source: AudioInputSource | null, pcm: Uint8Array | null): { acceptedBytes: number; ignored: boolean } {
-    if (this.state !== 'recording' || this.stopRequested || source !== AudioInputSource.Glasses) {
+    // After the owner presses Stop, audio already in flight from the glasses is still the owner's
+    // speech; keep it until the device acknowledges the close. Timer/size stops do not get a tail.
+    const closingForOwner = this.state === 'stopping' && this.stopping !== null && !this.stopRequested
+    if ((this.state !== 'recording' && !closingForOwner) || this.stopRequested || source !== AudioInputSource.Glasses) {
       return { acceptedBytes: 0, ignored: true }
     }
     if (!(pcm instanceof Uint8Array) || pcm.byteLength % 2 !== 0) {
+      runtimeMetrics.invalidAudioChunk()
       this.requestStop('invalid_audio')
       return { acceptedBytes: 0, ignored: false }
     }
@@ -146,11 +158,12 @@ export class G2PcmCapture {
       // Uint8Array#set copies the SDK event before the service retains its bytes.
       this.buffer.set(pcm.subarray(0, acceptedBytes), this.length)
       this.length += acceptedBytes
-      this.armIdleTimer()
+      this.recordLevel(pcm, acceptedBytes)
+      if (this.state === 'recording') this.armIdleTimer()
       try { this.onProgress?.() } catch { /* A display update cannot interrupt audio capture. */ }
     }
 
-    if (this.length >= MAX_CAPTURE_BYTES) this.requestStop('size_limit')
+    if (this.length >= MAX_CAPTURE_BYTES && this.state === 'recording') this.requestStop('size_limit')
     return { acceptedBytes, ignored: false }
   }
 
@@ -258,6 +271,10 @@ export class G2PcmCapture {
     this.cancelling = (async () => {
       let closed = await close
       if (opening) await Promise.allSettled([opening])
+      if (this.lateOpenCloseFailed) {
+        closed = false
+        this.lateOpenCloseFailed = false
+      }
       this.control = closed ? null : control
       this.onStopRequested = null
       this.onProgress = null
@@ -271,6 +288,22 @@ export class G2PcmCapture {
     } finally {
       this.cancelling = null
     }
+  }
+
+  /** Recent peak levels (0..1, newest last) of the audio actually received from the glasses. */
+  get levels(): number[] {
+    return this.levelHistory.slice(-24)
+  }
+
+  private recordLevel(pcm: Uint8Array, bytes: number): void {
+    // Signed 16-bit little-endian samples; sample sparsely, a meter does not need every sample.
+    const view = new DataView(pcm.buffer, pcm.byteOffset, bytes)
+    const step = Math.max(2, Math.floor(bytes / 64 / 2) * 2)
+    let peak = 0
+    for (let offset = 0; offset + 1 < bytes; offset += step) peak = Math.max(peak, Math.abs(view.getInt16(offset, true)))
+    // Speech sits far below full scale; a square root keeps quiet speech visible.
+    this.levelHistory.push(Math.min(1, Math.sqrt(peak / 32_768)))
+    if (this.levelHistory.length > 48) this.levelHistory.splice(0, this.levelHistory.length - 48)
   }
 
   private armIdleTimer(): void {
@@ -302,5 +335,6 @@ export class G2PcmCapture {
     this.buffer?.fill(0)
     this.buffer = null
     this.length = 0
+    this.levelHistory = []
   }
 }

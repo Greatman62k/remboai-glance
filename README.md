@@ -9,7 +9,7 @@ RemboAI Glance is a glasses-first escalation client for salon and barbershop own
 
 Glance does not mirror a messaging app on smart glasses. It gives a busy owner a safe, focused way to handle the exceptions their receptionist should not decide alone.
 
-> **Status:** Verified in the Even Hub Simulator with synthetic data. Physical G2 microphone and ring acceptance, live ASR, and packaged-WebView networking are still pending. See [Verification and limitations](#verification-and-limitations).
+> **Status:** The connected Glance workflow has been exercised using real backend case data. The screenshots include captures taken live from the running Even Hub Simulator, and fixture examples are identified as synthetic. Physical G2 microphone and ring acceptance, and packaged-WebView networking, remain separate verification items. See [Verification and limitations](#verification-and-limitations).
 
 **Prior work:** The [RemboAI backend](https://github.com/Greatman62k/remboai) existed before this hackathon.
 
@@ -43,7 +43,7 @@ Glance does not mirror a messaging app on smart glasses. It gives a busy owner a
   <img src="docs/glasses-first-captures/inbox.png" alt="RemboAI Glance inbox on the Even Hub G2 simulator" width="48%" />
   <img src="docs/glasses-first-captures/case-page-1.png" alt="Customer case context on the Even Hub G2 simulator" width="48%" />
 </p>
-<p align="center"><sub>Native 576 × 288 captures from Even Hub Simulator using synthetic demo records. These are not photographs of physical glasses.</sub></p>
+<p align="center"><sub>Native 576 × 288 frames captured from the running Even Hub Simulator, not design mockups or physical G2 photos. Screens marked Glance Demo or Simulation show fixture content. Live backend case data was tested separately.</sub></p>
 
 ---
 
@@ -66,7 +66,7 @@ Glance does not mirror a messaging app on smart glasses. It gives a busy owner a
 
 The walkthrough follows one escalation from inbox to resolution: opening a case, reading its context, preparing a draft by voice, reviewing the exact text page by page, approving it, and checking the outcome.
 
-The demo runs in the Even Hub Simulator with synthetic records. It is not footage of physical glasses or of a live ASR transaction. To step through the same screens yourself, see [Synthetic screen previews](#synthetic-screen-previews).
+The self-guided judge walkthrough below runs in the Even Hub Simulator with synthetic records. Separately, the connected Glance workflow has been exercised against real backend case data. The fixture walkthrough is not footage of physical glasses and does not make live backend or ASR requests. To step through the repeatable fixture screens, see [Synthetic screen previews](#synthetic-screen-previews).
 
 ### Judge quickstart: interactive synthetic demo
 
@@ -235,6 +235,8 @@ The microphone closes on stop, cancellation, backgrounding, navigation, errors, 
 </p>
 <p align="center"><sub>Voice UI states shown in the simulator. These captures do not represent a live microphone recording or a successful ASR-provider transaction.</sub></p>
 
+The connected voice workflow has also been exercised while Glance was using real backend case data. The captures above are live simulator captures of UI states, with simulated recording and transcript states labeled in the display. They do not establish physical G2 microphone behavior.
+
 ## Reply state and safety
 
 Glance keeps approval, provider submission, delivery, and case resolution visibly separate.
@@ -350,20 +352,51 @@ This tree is generated from files known to Git. After adding, removing, or movin
 <!-- PROJECT_TREE:START -->
 ```text
 remboai-glance/
+├── .github/
+│   ├── workflows/
+│   │   ├── ci.yml
+│   │   └── codeql.yml
+│   └── dependabot.yml
 ├── docs/
+│   ├── design/
+│   │   └── g2/
+│   │       └── remboai-glance-g2-design-pack/
+│   │           ├── reference-links/
+│   │           │   └── REFERENCES.md
+│   │           ├── wireframes/
+│   │           │   ├── 01-inbox.svg
+│   │           │   ├── 02-case-detail.svg
+│   │           │   ├── 03-draft-preview.svg
+│   │           │   ├── 04-voice-ready.svg
+│   │           │   ├── 05-voice-recording.svg
+│   │           │   ├── 06-transcript-preview.svg
+│   │           │   ├── 07-reply-status.svg
+│   │           │   ├── 08-case-resolved.svg
+│   │           │   └── [16 visual assets]
+│   │           ├── AGENT_TASK.md
+│   │           ├── G2_DESIGN_SPEC.md
+│   │           ├── README.md
+│   │           └── screen-layouts.json
 │   ├── glasses-first-captures/
 │   │   └── [16 visual assets]
-│   └── glasses-first-workflow.md
+│   ├── BACKEND_PATCH_GUIDE.md
+│   ├── glasses-first-workflow.md
+│   └── security-headers.md
 ├── public/
 │   ├── favicon.svg
 │   └── icons.svg
 ├── scripts/
+│   ├── check-app-manifest.ts
+│   ├── check-production-csp.mjs
 │   └── update-readme-tree.mjs
 ├── src/
 │   ├── assets/
 │   │   ├── typescript.svg
 │   │   ├── vite.svg
 │   │   └── [1 visual assets]
+│   ├── api-validation.ts
+│   ├── app-state.ts
+│   ├── app-workflows.ts
 │   ├── app.ts
 │   ├── audio-capture.ts
 │   ├── client.ts
@@ -375,8 +408,13 @@ remboai-glance/
 │   ├── g2-preview.ts
 │   ├── glasses-ui.ts
 │   ├── main.ts
+│   ├── page-validation.ts
+│   ├── phone-ui.ts
+│   ├── polling.ts
 │   ├── runtime-metrics.ts
+│   ├── security-policy.ts
 │   ├── session.ts
+│   ├── simulator-audio-close.ts
 │   ├── state-view.ts
 │   ├── style.css
 │   ├── types.ts
@@ -384,13 +422,22 @@ remboai-glance/
 │   ├── workflow.ts
 │   └── workspace.ts
 ├── tests/
+│   ├── api-validation.test.ts
+│   ├── app-lifecycle.test.ts
 │   ├── audio-capture.test.ts
 │   ├── backend-integration.ts
+│   ├── config.test.ts
 │   ├── display-writer.test.ts
+│   ├── glasses-display-robustness.test.ts
 │   ├── glasses-first-workflow.test.ts
 │   ├── glasses-ui.test.ts
+│   ├── polling.test.ts
+│   ├── render-escaping.test.ts
+│   ├── security-policy.test.ts
 │   ├── session-api.test.ts
+│   ├── simulator-audio-close.test.ts
 │   ├── transcription-api.test.ts
+│   ├── unicode-safety.test.ts
 │   ├── voice-controller.test.ts
 │   ├── voice-intents.test.ts
 │   ├── workflow.test.ts
@@ -403,7 +450,9 @@ remboai-glance/
 ├── index.html
 ├── package-lock.json
 ├── package.json
-└── tsconfig.json
+├── tsconfig.core.json
+├── tsconfig.json
+└── vite.config.ts
 ```
 <!-- PROJECT_TREE:END -->
 
@@ -455,15 +504,21 @@ VITE_GLANCE_API_BASE=https://<your-remboai-host>/api/v1/glance
 VITE_GLANCE_DEMO_FIXTURES=false
 ```
 
-The configured URL is the intended API root. A successful production or staging connection from the packaged Even Hub WebView has **not** yet been verified. Do not put bearer tokens, provider credentials, database URLs, or other secrets in Vite variables, because they are compiled into the client bundle.
+The configured URL is the intended API root. Production builds accept only `https://remboai.duckdns.org/api/v1/glance`. For a custom production host, update `PRODUCTION_API_HOSTS` in `src/config.ts` and the `network.whitelist` in `app.json` together, then verify the packaged app's networking permission. Development builds allow only the explicit local hosts in `src/config.ts`. A successful production or staging connection from the packaged Even Hub WebView has **not** yet been verified. Do not put bearer tokens, provider credentials, database URLs, or other secrets in Vite variables, because they are compiled into the client bundle.
 
 ### Start development and run checks
 
 ```bash
 npm run dev
+npm run typecheck:core
 npm test
 npm run build
+npm run check:csp        # production CSP is present and restrictive
+npm run check:manifest   # app.json whitelist and SDK version match src/config.ts
+npm run pack             # build, verify, and package remboai-glance.ehpk with evenhub-cli
 ```
+
+`npm run check` runs the typecheck, tests, build, and both verification scripts. Backend changes that complement this client (ETag/`304`, CORS, `Retry-After`, remote device revoke) are described in [docs/BACKEND_PATCH_GUIDE.md](docs/BACKEND_PATCH_GUIDE.md). The whole `src` tree is type-checked with `strict` enabled.
 
 ### Open the simulator
 
@@ -487,6 +542,14 @@ npm exec -- evenhub-simulator -- 'http://127.0.0.1:5173/?g2-preview=voice-record
 
 These routes use synthetic fixtures, skip saved-session loading and backend polling, and never start the microphone. Recording states are marked as simulation with the microphone off. They are for UI review only. They send no customer messages and say nothing about backend or provider behaviour.
 
+### Optional simulator host-microphone check
+
+Simulator 0.9.5 can stream a selected computer audio input as glasses-source PCM. Use `evenhub-simulator --list-audio-input-devices` and select a host input with `--aid`; for example, Linux PulseAudio commonly exposes `alsa:pulse`. This is host-microphone input, not proof of physical G2 microphone behaviour. A previously paired session in the simulator WebView is enough for the authenticated transcription request; a second phone is not needed while that session remains valid.
+
+In this local Linux check, `audioControl(true, Glasses)` opened the host stream and emitted 100 ms PCM events. `audioControl(false)` returned `false`, but the PCM stream stopped and the PulseAudio source-output disappeared. The development-only compatibility path is disabled by default and can be opted into with `VITE_GLANCE_SIMULATOR_AUDIO_CLOSE_FALLBACK=true`; it accepts the simulator's false result only after recent glasses PCM is followed by 700 ms with no further frames. Ongoing PCM, stale/no PCM, a failed open, and production builds still fail closed. Do not enable this fallback on physical hardware.
+
+Simulator 0.9.5 also places raw PCM arrays in its local debug console when audio events arrive. Do not read or export that console during microphone capture; clear its in-memory console after a local test. Use synthetic spoken content only. The app itself does not log or persist the audio or transcript. A transcript is shown as ready only after the authenticated backend returns `data.transcript`.
+
 ## Verification and limitations
 
 The repository includes automated tests for the client workflow, SDK event handling, native page payloads, request behaviour, voice-intent separation, and bounded PCM capture. The simulator provides local visual and interaction checks. These checks do not replace physical-device and live-service acceptance.
@@ -494,20 +557,22 @@ The repository includes automated tests for the client workflow, SDK event handl
 | Area | Evidence available in this repository | Still needs separate acceptance |
 |---|---|---|
 | G2 screen layout | Native 576 × 288 synthetic captures from Even Hub Simulator 0.9.5 | Physical G2 display and layout behavior |
-| Client workflow and API client | Automated frontend tests and the synthetic fixture walkthrough | Live service behavior is not established by fixture mode or unit tests |
+| Client workflow and API client | A connected simulator run using real backend case data, automated tests, and the deterministic fixture walkthrough | The fixture walkthrough itself makes no live requests; packaged-WebView acceptance remains |
 | Backend integration | [The integration harness](tests/backend-integration.ts) passed locally on 2026-11-26 against isolated FastAPI and Caddy services; it is separate from `npm test` and uses synthetic records and provider stubs | Live external provider behavior is not covered by this harness |
-| Voice capture and transcription | Bounded PCM and injected audio-event tests; simulator previews keep the microphone off | Physical G2 microphone capture and live ASR provider behavior |
+| Voice capture and transcription | Connected voice workflow exercised with real backend case data, plus bounded PCM and injected audio-event tests | Physical G2 microphone capture and packaged-device verification; fixture recording screenshots keep the microphone off |
 | G2 and ring inputs | SDK event parsing and simulator interaction checks | Physical ring and temple input behavior |
 | Locked-phone lifecycle | Client recovery behavior and automated lifecycle tests | Official Beta Testing with the phone locked for the required interval |
 | Packaged networking | Configurable API base and authenticated client behavior | HTTPS and CORS acceptance from the packaged Even Hub WebView origin |
 | Telegram delivery | Reply-state handling and isolated/intercepted test paths | Live Telegram submission; provider acceptance must not be described as customer delivery |
 
-The local simulator environment can expose a zero-sample audio input, so automated voice-capture tests inject controlled PCM events. They do not establish that the physical G2 microphone captured speech. Android may suspend the WebView while it is backgrounded. Glance closes microphone capture on suspension and does not claim that recording continues or resumes automatically.
+The simulator may default to a zero-sample input; select a host audio device for a local speech test. Automated voice-capture tests inject controlled PCM events and do not establish that the physical G2 microphone captured speech. Android may suspend the WebView while it is backgrounded. Glance closes microphone capture on suspension and does not claim that recording continues or resumes automatically.
 
 ## Security notes
 
+- Production builds inject a restrictive, API-origin-scoped Content Security Policy. An HTTP host must also set `frame-ancestors 'none'`; see [Production browser security policy](docs/security-headers.md). Packaged Even Hub WebView acceptance is still required.
 - Pairing codes are exchanged for revocable owner sessions, and the backend revalidates owner and salon authority on requests.
-- The frontend bearer token is stored in browser `localStorage` until expiry or revocation. This is not equivalent to native Keychain or Keystore storage.
+- The frontend bearer token, active owner draft, and pending idempotent-action payloads are stored in browser `localStorage`. This is not equivalent to native Keychain or Keystore storage. Do not use a shared device profile. A pending idempotency record is deliberately not expired automatically: deleting it while a write outcome is uncertain could allow a duplicate customer message. The one exception is an explicit, server-confirmed **Revoke this device**, which also wipes the pending-action payloads and the saved workspace so customer-facing reply text does not outlive the session. Involuntary session loss (expiry, remote revocation) keeps them so an uncertain write can still be reconciled after re-pairing.
+- The Even Hub SDK in this repository does not expose a verified secure-storage adapter. Moving credentials to native secure storage and choosing a retention policy for unreconciled payloads remain platform work; do not substitute local encryption with a key stored in the same browser profile.
 - Authenticated API requests use bearer authorization, omit cookies, and set `cache: no-store`.
 - The backend is authoritative. Browser state is never treated as the source of truth for case context, approval, or reply status.
 - Audio and transcript handling is described under [Voice input](#voice-input-with-an-explicit-human-decision).

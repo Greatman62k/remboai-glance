@@ -12,6 +12,8 @@ export interface GlanceRuntimeMetricsSnapshot {
   displayLatencyTotalMs: number
   displayLatencyMaxMs: number
   peakAudioBufferBytes: number
+  conditionalHits: number
+  invalidAudioChunks: number
 }
 
 const EMPTY: GlanceRuntimeMetricsSnapshot = {
@@ -28,6 +30,8 @@ const EMPTY: GlanceRuntimeMetricsSnapshot = {
   displayLatencyTotalMs: 0,
   displayLatencyMaxMs: 0,
   peakAudioBufferBytes: 0,
+  conditionalHits: 0,
+  invalidAudioChunks: 0,
 }
 
 /** In-memory counters only. No request content, transcript, identifier or token is recorded. */
@@ -55,6 +59,8 @@ class RuntimeMetrics {
     this.values.displayLatencyTotalMs += Math.max(0, milliseconds)
     this.values.displayLatencyMaxMs = Math.max(this.values.displayLatencyMaxMs, milliseconds)
   }
+  conditionalHit(): void { this.values.conditionalHits += 1 }
+  invalidAudioChunk(): void { this.values.invalidAudioChunks += 1 }
   audioBuffer(bytes: number): void { this.values.peakAudioBufferBytes = Math.max(this.values.peakAudioBufferBytes, bytes) }
 }
 

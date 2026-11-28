@@ -20,6 +20,7 @@ interface ReadyInfo {
 
 let currentStage = 'startup'
 let lastTranscriptionShape = ''
+const conditionalReadStatuses: number[] = []
 
 class MemoryStorage implements StorageLike {
   readonly values = new Map<string, string>()
@@ -55,6 +56,9 @@ async function main(): Promise<void> {
     headers.set('Origin', ready.origin)
     const response = await fetch(input, { ...init, headers })
     const requestUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    if (requestUrl.includes('/inbox?limit=20') && headers.has('If-None-Match')) {
+      conditionalReadStatuses.push(response.status)
+    }
     if (requestUrl.endsWith('/transcriptions')) {
       const raw = await response.clone().text()
       let payload: { data?: Record<string, unknown> } | null = null
@@ -92,14 +96,28 @@ async function main(): Promise<void> {
   assert(preflight.headers.get('access-control-allow-origin') === ready.origin, 'CORS did not allow the controlled WebView origin')
   const allowedHeaders = preflight.headers.get('access-control-allow-headers')?.toLowerCase() ?? ''
   assert(allowedHeaders.includes('authorization') && allowedHeaders.includes('content-type'), 'CORS omitted Authorization or Content-Type')
+  const inboxPreflight = await fetch(ready.api_base + '/inbox?limit=20', {
+    method: 'OPTIONS',
+    headers: {
+      Origin: ready.origin,
+      'Access-Control-Request-Method': 'GET',
+      'Access-Control-Request-Headers': 'authorization,if-none-match',
+    },
+  })
+  const inboxAllowedHeaders = inboxPreflight.headers.get('access-control-allow-headers')?.toLowerCase() ?? ''
+  assert(inboxPreflight.status === 204 && inboxAllowedHeaders.includes('if-none-match'),
+    'CORS preflight did not allow conditional inbox reads')
 
   currentStage = 'pairing exchange'
   const paired = await api.exchangePairing(ready.pairing_code, 'Day 5 synthetic G2')
   sessions.save(paired)
   assert(sessions.load()?.access_token === paired.access_token, 'paired session was not stored in the injected memory store')
 
-  currentStage = 'inbox and CORS'
+  currentStage = 'inbox, CORS and conditional polling'
   const inbox = await api.getInbox()
+  const unchangedInbox = await api.getInbox()
+  assert(JSON.stringify(unchangedInbox) === JSON.stringify(inbox), '304 did not reuse the last validated inbox body')
+  assert(conditionalReadStatuses.includes(304), 'the client did not receive a conditional 304 through Caddy')
   assert(authenticatedCorsResponseCount > 0, 'authenticated cross-origin API response omitted the configured Allow-Origin header')
   assert(inbox.items.length === 2, `Expected two open cases in the paired salon, got ${inbox.items.length}`)
   currentStage = 'case context and tenant isolation'

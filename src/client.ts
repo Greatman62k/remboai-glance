@@ -1,4 +1,8 @@
 import { SessionStore } from './session.ts'
+import {
+  isAttentionData, isCaseData, isCaseStatusData, isDraftData, isInboxData,
+  isReplyData, isReplyResult, isResolveResult, isScheduleData, isSessionData,
+} from './api-validation.ts'
 import type {
   ApiEnvelope,
   ApiErrorEnvelope,
@@ -29,6 +33,8 @@ export interface RequestOptions {
   timeoutCode?: string
   authenticated?: boolean
   polling?: boolean
+  /** Send If-None-Match once the server has given an ETag for this path, and reuse the body on 304. */
+  conditional?: boolean
 }
 
 export interface GlanceApi {
@@ -122,17 +128,84 @@ export function userMessageForError(code: string): string {
   return ERROR_COPY[code] ?? 'The request could not be completed. Use the request ID if you need support.'
 }
 
+const MAX_RETRY_AFTER_SECONDS = 3_600
+
 export function parseRetryAfter(value: string | null, now = Date.now()): number | null {
   if (!value) return null
   const seconds = Number(value)
-  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds)
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(MAX_RETRY_AFTER_SECONDS, Math.ceil(seconds))
   const timestamp = Date.parse(value)
-  return Number.isFinite(timestamp) ? Math.max(0, Math.ceil((timestamp - now) / 1000)) : null
+  return Number.isFinite(timestamp)
+    ? Math.min(MAX_RETRY_AFTER_SECONDS, Math.max(0, Math.ceil((timestamp - now) / 1000)))
+    : null
 }
 
 function requestIdFrom(body: ApiErrorEnvelope | null, header: string | null): string | null {
   const value = header || body?.request_id
   return typeof value === 'string' && value.length <= 100 ? value : null
+}
+
+const MAX_API_RESPONSE_BYTES = 1_000_000
+
+function abortException(): Error {
+  const error = new Error('The request was aborted.')
+  error.name = 'AbortError'
+  return error
+}
+
+function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(abortException())
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortException())
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => { signal.removeEventListener('abort', onAbort); resolve(value) },
+      (error: unknown) => { signal.removeEventListener('abort', onAbort); reject(error) },
+    )
+  })
+}
+
+async function readResponseText(response: Response, signal: AbortSignal): Promise<string> {
+  const reader = response.body?.getReader()
+  if (!reader) {
+    const text = await abortable(response.text(), signal)
+    if (new TextEncoder().encode(text).byteLength > MAX_API_RESPONSE_BYTES) {
+      throw new Error('API response exceeded the size limit.')
+    }
+    return text
+  }
+
+  const chunks: Uint8Array[] = []
+  let totalBytes = 0
+  try {
+    while (true) {
+      const result = await abortable(reader.read(), signal)
+      if (result.done) break
+      totalBytes += result.value.byteLength
+      if (totalBytes > MAX_API_RESPONSE_BYTES) {
+        void reader.cancel()
+        throw new Error('API response exceeded the size limit.')
+      }
+      chunks.push(result.value)
+    }
+  } catch (error) {
+    void reader.cancel()
+    throw error
+  } finally {
+    reader.releaseLock()
+  }
+
+  const body = new Uint8Array(totalBytes)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(body)
+}
+
+function isRecordLike(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export class GlanceApiClient {
@@ -158,21 +231,25 @@ export class GlanceApiClient {
       body: { code, device_label: deviceLabel },
       authenticated: false,
       signal,
-    })
+    }, isSessionData)
   }
 
   async revokeCurrentSession(signal?: AbortSignal): Promise<void> {
-    await this.request<void>('DELETE', '/sessions/current', { signal })
+    try {
+      await this.request<void>('DELETE', '/sessions/current', { signal })
+    } finally {
+      this.validators.clear()
+    }
     this.sessions.clear()
   }
 
   getInbox(signal?: AbortSignal, polling = false): Promise<InboxData> {
-    return this.request<InboxData>('GET', '/inbox?limit=20', { signal, polling })
+    return this.request<InboxData>('GET', '/inbox?limit=20', { signal, polling, conditional: true }, isInboxData)
   }
 
   getAttention(limit = 50, signal?: AbortSignal, polling = false): Promise<AttentionData> {
     const boundedLimit = Math.min(50, Math.max(1, Math.floor(limit)))
-    return this.request<AttentionData>('GET', `/attention?limit=${boundedLimit}`, { signal, polling })
+    return this.request<AttentionData>('GET', `/attention?limit=${boundedLimit}`, { signal, polling }, isAttentionData)
   }
 
   getSchedule(limit = 20, offset = 0, signal?: AbortSignal, polling = false): Promise<ScheduleData> {
@@ -181,7 +258,8 @@ export class GlanceApiClient {
     return this.request<ScheduleData>(
       'GET',
       `/schedule?limit=${boundedLimit}&offset=${boundedOffset}`,
-      { signal, polling },
+      { signal, polling, conditional: true },
+      isScheduleData,
     )
   }
 
@@ -190,6 +268,7 @@ export class GlanceApiClient {
       'GET',
       `/cases/${encodeURIComponent(caseId)}`,
       { signal },
+      isCaseData,
     )
   }
 
@@ -198,6 +277,7 @@ export class GlanceApiClient {
       'GET',
       `/cases/${encodeURIComponent(caseId)}/status`,
       { signal, polling },
+      isCaseStatusData,
     )
   }
 
@@ -207,7 +287,7 @@ export class GlanceApiClient {
       idempotencyKey: key,
       timeoutMs: 15_000,
       signal,
-    })
+    }, isDraftData)
   }
 
   createManualDraft(caseId: string, expectedVersion: number, text: string, key: string, signal?: AbortSignal): Promise<DraftData> {
@@ -215,7 +295,7 @@ export class GlanceApiClient {
       body: { expected_version: expectedVersion, text },
       idempotencyKey: key,
       signal,
-    })
+    }, isDraftData)
   }
 
   reviseDraft(caseId: string, draftId: string, expectedVersion: number, instruction: string, key: string, signal?: AbortSignal): Promise<DraftData> {
@@ -228,6 +308,7 @@ export class GlanceApiClient {
         timeoutMs: 15_000,
         signal,
       },
+      isDraftData,
     )
   }
 
@@ -236,18 +317,18 @@ export class GlanceApiClient {
       body: { expected_version: expectedVersion, draft_id: draftId, text },
       idempotencyKey: key,
       signal,
-    })
+    }, isReplyResult)
   }
 
   getReply(replyId: string, signal?: AbortSignal, polling = false): Promise<ReplyData> {
-    return this.request<ReplyData>('GET', `/replies/${encodeURIComponent(replyId)}`, { signal, polling })
+    return this.request<ReplyData>('GET', `/replies/${encodeURIComponent(replyId)}`, { signal, polling }, isReplyData)
   }
 
   resolveCase(caseId: string, body: ResolveRequest, signal?: AbortSignal): Promise<ResolveResult> {
     return this.request<ResolveResult>('POST', `/cases/${encodeURIComponent(caseId)}/resolve`, {
       body,
       signal,
-    })
+    }, isResolveResult)
   }
 
   async transcribeAudio(pcm: Uint8Array, signal?: AbortSignal): Promise<TranscriptionData> {
@@ -279,17 +360,33 @@ export class GlanceApiClient {
     return { transcript: value.transcript, duration_ms: value.duration_ms }
   }
 
-  private async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+  /** Last validated body per conditional GET path, bound to the token that fetched it. */
+  private readonly validators = new Map<string, { token: string; etag: string; data: unknown }>()
+
+  /** Drop cached response bodies (they can contain customer messages). */
+  forgetCachedResponses(): void { this.validators.clear() }
+
+  private async request<T>(
+    method: string,
+    path: string,
+    options: RequestOptions = {},
+    validate?: (value: unknown) => value is T,
+  ): Promise<T> {
     const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
     try {
-      return await this.performRequest<T>(method, path, options)
+      return await this.performRequest<T>(method, path, options, validate)
     } finally {
       const endedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
       runtimeMetrics.apiRequest(endedAt - startedAt, Boolean(options.polling))
     }
   }
 
-  private async performRequest<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+  private async performRequest<T>(
+    method: string,
+    path: string,
+    options: RequestOptions = {},
+    validate?: (value: unknown) => value is T,
+  ): Promise<T> {
     const authenticated = options.authenticated !== false
     const session = authenticated ? this.sessions.load() : null
     if (authenticated && !session) {
@@ -301,6 +398,10 @@ export class GlanceApiClient {
     if (options.rawBody !== undefined && options.contentType) headers.set('Content-Type', options.contentType)
     if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey)
     if (session) headers.set('Authorization', `Bearer ${session.access_token}`)
+    const validatorKey = options.conditional && method === 'GET' && session ? path : null
+    const cached = validatorKey ? this.validators.get(validatorKey) : undefined
+    const usable = cached && session && cached.token === session.access_token ? cached : undefined
+    if (usable) headers.set('If-None-Match', usable.etag)
 
     const controller = new AbortController()
     const timeoutMs = options.timeoutMs ?? this.defaultTimeoutMs
@@ -313,59 +414,121 @@ export class GlanceApiClient {
     if (options.signal?.aborted) controller.abort()
     else options.signal?.addEventListener('abort', abortFromCaller, { once: true })
 
-    let response: Response
     try {
-      response = await this.fetcher(`${this.baseUrl.replace(/\/+$/, '')}${path}`, {
-        method,
-        headers,
-        body: options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
-        signal: controller.signal,
-        cache: 'no-store',
-        credentials: 'omit',
-      })
-    } catch {
+      const response = await abortable(
+        this.fetcher(`${this.baseUrl.replace(/\/+$/, '')}${path}`, {
+          method,
+          headers,
+          body: options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
+          signal: controller.signal,
+          cache: 'no-store',
+          credentials: 'omit',
+        }),
+        controller.signal,
+      )
+
+      if (response.status === 304 && usable) {
+        runtimeMetrics.conditionalHit()
+        // The body is unchanged. Hand out a copy: callers mutate what they receive.
+        return structuredClone(usable.data) as T
+      }
+
+      const requestIdHeader = response.headers.get('X-Request-ID')
+      const retryAfter = parseRetryAfter(response.headers.get('Retry-After'))
+      let payload: ApiEnvelope<T> | ApiErrorEnvelope | null = null
+      if (response.status !== 204) {
+        let bodyText: string
+        try {
+          bodyText = await readResponseText(response, controller.signal)
+        } catch (error) {
+          if (timedOut || options.signal?.aborted) throw error
+          if (response.ok) {
+            throw new ApiError(
+              'invalid_response', response.status, userMessageForError('invalid_response'),
+              requestIdHeader, null, Boolean(options.idempotencyKey),
+            )
+          }
+          bodyText = ''
+        }
+        if (bodyText) {
+          try {
+            payload = JSON.parse(bodyText) as ApiEnvelope<T> | ApiErrorEnvelope
+          } catch {
+            payload = null
+          }
+        }
+      }
+
+      if (!response.ok) {
+        const errorPayload = isRecordLike(payload) ? payload as ApiErrorEnvelope : null
+        const code = typeof errorPayload?.error?.code === 'string'
+          ? errorPayload.error.code
+          : `http_${response.status}`
+        if (authenticated && (response.status === 401 || response.status === 403)) {
+          this.sessions.clear()
+          this.validators.clear()
+        }
+        throw new ApiError(
+          code,
+          response.status,
+          userMessageForError(code),
+          requestIdFrom(errorPayload, requestIdHeader),
+          retryAfter,
+          response.status >= 500,
+        )
+      }
+
+      if (response.status === 204) {
+        if (options.idempotencyKey) {
+          throw new ApiError(
+            'invalid_response', response.status, userMessageForError('invalid_response'),
+            requestIdHeader, null, true,
+          )
+        }
+        return undefined as T
+      }
+
+      const envelope = isRecordLike(payload) && Object.prototype.hasOwnProperty.call(payload, 'data')
+        ? payload as unknown as ApiEnvelope<unknown>
+        : null
+      if (!envelope || (validate && !validate(envelope.data))) {
+        throw new ApiError(
+          'invalid_response', response.status, userMessageForError('invalid_response'),
+          requestIdHeader, null, Boolean(options.idempotencyKey),
+        )
+      }
+      if (validatorKey && session) {
+        const etag = response.headers.get('ETag')
+        if (etag) {
+          if (this.validators.size >= 24 && !this.validators.has(validatorKey)) {
+            const oldest = this.validators.keys().next().value
+            if (oldest !== undefined) this.validators.delete(oldest)
+          }
+          this.validators.set(validatorKey, { token: session.access_token, etag, data: structuredClone(envelope.data) })
+        } else {
+          this.validators.delete(validatorKey)
+        }
+      }
+      return envelope.data as T
+    } catch (error) {
+      if (error instanceof ApiError) throw error
       if (timedOut) {
         const code = options.timeoutCode ?? 'request_timeout'
         throw new ApiError(code, 0, userMessageForError(code), null, null, true)
       }
       if (options.signal?.aborted) {
-        throw new ApiError('request_cancelled', 0, 'The request was cancelled.')
+        throw new ApiError(
+          'request_cancelled', 0, 'The request was cancelled.', null, null,
+          Boolean(options.idempotencyKey),
+        )
       }
-      throw new ApiError('network_error', 0, 'Network unavailable. Your current view may be stale.', null, null, true)
+      throw new ApiError(
+        'network_error', 0, 'Network unavailable. Your current view may be stale.',
+        null, null, true,
+      )
     } finally {
       clearTimeout(timeout)
       options.signal?.removeEventListener('abort', abortFromCaller)
     }
-
-    const requestIdHeader = response.headers.get('X-Request-ID')
-    const retryAfter = parseRetryAfter(response.headers.get('Retry-After'))
-    let payload: ApiEnvelope<T> | ApiErrorEnvelope | null = null
-    if (response.status !== 204) {
-      try {
-        payload = await response.json() as ApiEnvelope<T> | ApiErrorEnvelope
-      } catch {
-        payload = null
-      }
-    }
-
-    if (!response.ok) {
-      const errorPayload = payload as ApiErrorEnvelope | null
-      const code = errorPayload?.error?.code || `http_${response.status}`
-      if (authenticated && (response.status === 401 || response.status === 403)) this.sessions.clear()
-      throw new ApiError(
-        code,
-        response.status,
-        userMessageForError(code),
-        requestIdFrom(errorPayload, requestIdHeader),
-        retryAfter,
-        response.status >= 500,
-      )
-    }
-    if (response.status === 204) return undefined as T
-    const envelope = payload as ApiEnvelope<T> | null
-    if (!envelope || !Object.prototype.hasOwnProperty.call(envelope, 'data')) {
-      throw new ApiError('invalid_response', response.status, 'The server returned an unreadable response.', requestIdHeader)
-    }
-    return envelope.data
   }
 }

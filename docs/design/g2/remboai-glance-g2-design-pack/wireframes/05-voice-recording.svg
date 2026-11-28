@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="576" height="288" viewBox="0 0 576 288">
+<title>Voice recording — proposed G2 layout</title>
+<rect width="576" height="288" fill="#000000"/>
+<style>
+text{font-family:'Noto Sans',Arial,sans-serif;} .tiny{font-size:12px;letter-spacing:1px;} .row{font-size:17px;} .title{font-size:21px;} .clock{font-size:29px;font-family:'DejaVu Sans Mono',monospace;} .bright{fill:#b9ffc6;} .muted{fill:#5aa56c;} .dim{stroke:#305e3c;stroke-width:1;fill:none;} .panel{fill:none;stroke:#4c915a;stroke-width:1;} .active{fill:none;stroke:#7edc92;stroke-width:2;} .selected{fill:none;stroke:#4c915a;stroke-width:1.3;}
+</style>
+<text x="24" y="30" class="muted tiny">REMBOAI / GLANCE</text><text x="380" y="30" class="bright tiny">VOICE</text><path d="M24 43H552" class="dim"/><text x="24" y="66" class="muted tiny">LIVE CAPTURE</text><rect x="24" y="68" width="528" height="158" class="active"/><text x="38" y="104" class="bright tiny">● RECORDING / MIC ACTIVE</text><text x="38" y="152" class="bright clock">00:06</text><text x="174" y="151" class="muted tiny">/ 00:40 MAX</text><path d="M38 176H538" class="dim"/><text x="38" y="211" class="bright row">&gt; TAP TO STOP</text><path d="M24 247H552" class="dim"/><text x="24" y="274" class="muted tiny">AUDIO IN-MEMORY ONLY</text>
+</svg>

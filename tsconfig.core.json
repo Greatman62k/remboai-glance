@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "types": []
+  },
+  "include": [
+    "src/api-validation.ts",
+    "src/types.ts",
+    "src/session.ts",
+    "src/runtime-metrics.ts",
+    "src/client.ts",
+    "src/workflow.ts",
+    "src/workspace.ts",
+    "src/voice-intents.ts",
+    "src/display-writer.ts",
+    "src/security-policy.ts"
+  ]
+}

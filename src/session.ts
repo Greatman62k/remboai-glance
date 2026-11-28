@@ -1,4 +1,5 @@
 import type { SessionData } from './types.ts'
+import { isSessionData } from './api-validation.ts'
 
 export const SESSION_STORAGE_KEY = 'remboai-glance.session.v1'
 export const PAIRING_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
@@ -46,15 +47,8 @@ export class SessionStore {
     try {
       const raw = this.storage.getItem(SESSION_STORAGE_KEY)
       if (!raw) return null
-      const parsed = JSON.parse(raw) as Partial<StoredSession>
-      if (
-        typeof parsed.access_token !== 'string' ||
-        !parsed.access_token ||
-        typeof parsed.expires_at !== 'string' ||
-        !Number.isFinite(Date.parse(parsed.expires_at)) ||
-        !parsed.salon ||
-        typeof parsed.salon.name !== 'string'
-      ) {
+      const parsed: unknown = JSON.parse(raw)
+      if (!isSessionData(parsed)) {
         this.clear()
         return null
       }
@@ -62,7 +56,7 @@ export class SessionStore {
         this.clear()
         return null
       }
-      return parsed as StoredSession
+      return parsed
     } catch {
       this.clear()
       return null
@@ -81,7 +75,7 @@ export class SessionStore {
   }
 
   save(session: SessionData): void {
-    if (!session.access_token || !Number.isFinite(Date.parse(session.expires_at))) {
+    if (!isSessionData(session)) {
       throw new Error('The backend returned an invalid session.')
     }
     if (!this.storage) throw new Error('Browser storage is unavailable. Pairing cannot be saved on this device.')
@@ -89,6 +83,6 @@ export class SessionStore {
   }
 
   clear(): void {
-    this.storage?.removeItem(SESSION_STORAGE_KEY)
+    try { this.storage?.removeItem(SESSION_STORAGE_KEY) } catch { /* Storage can become unavailable after startup. */ }
   }
 }

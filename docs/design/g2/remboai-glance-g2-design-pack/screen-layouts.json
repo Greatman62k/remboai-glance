@@ -1,0 +1,428 @@
+{
+  "meta": {
+    "title": "RemboAI Glance \u2014 G2 screen layout reference",
+    "canvas": {
+      "width": 576,
+      "height": 288,
+      "units": "device pixels",
+      "color": "4-bit monochrome green",
+      "background": "unlit pixels are transparent"
+    },
+    "status": "Concept wireframes; not official Even Realities assets and not actual hardware captures.",
+    "sdk_target": "@evenrealities/even_hub_sdk 0.0.16"
+  },
+  "screens": [
+    {
+      "id": "01-inbox",
+      "name": "Inbox",
+      "purpose": "Select one open customer escalation without opening the phone.",
+      "canvas": {
+        "width": 576,
+        "height": 288,
+        "coordinate_origin": "top-left"
+      },
+      "containers": [
+        {
+          "id": 1,
+          "name": "hdr",
+          "type": "text",
+          "x": 24,
+          "y": 14,
+          "width": 528,
+          "height": 30,
+          "isEventCapture": 0,
+          "textColor": 3,
+          "content": "REMBOAI / GLANCE  |  INBOX"
+        },
+        {
+          "id": 2,
+          "name": "cases",
+          "type": "list",
+          "x": 24,
+          "y": 58,
+          "width": 528,
+          "height": 174,
+          "isEventCapture": 1,
+          "itemCount": 4,
+          "itemWidth": 516,
+          "isItemSelectBorderEn": 1,
+          "items": [
+            "AMINA K.  |  BOOKING TIME",
+            "JAMES M.  |  LATE ARRIVAL",
+            "NIA W.     |  SERVICE FOLLOW-UP",
+            "MUSA N.  |  BOOKING QUESTION"
+          ]
+        },
+        {
+          "id": 3,
+          "name": "ftr",
+          "type": "text",
+          "x": 24,
+          "y": 248,
+          "width": 528,
+          "height": 28,
+          "isEventCapture": 0,
+          "textColor": 2,
+          "content": "TAP: OPEN CASE     DOUBLE TAP: BACK"
+        }
+      ]
+    },
+    {
+      "id": "02-case-detail",
+      "name": "Case detail",
+      "purpose": "Show a bounded case summary and one next action.",
+      "canvas": {
+        "width": 576,
+        "height": 288,
+        "coordinate_origin": "top-left"
+      },
+      "containers": [
+        {
+          "id": 1,
+          "name": "hdr",
+          "type": "text",
+          "x": 24,
+          "y": 14,
+          "width": 528,
+          "height": 30,
+          "isEventCapture": 0,
+          "textColor": 3,
+          "content": "CASE 014  |  OPEN"
+        },
+        {
+          "id": 2,
+          "name": "main",
+          "type": "text",
+          "x": 24,
+          "y": 60,
+          "width": 528,
+          "height": 166,
+          "isEventCapture": 1,
+          "textColor": 4,
+          "borderWidth": 1,
+          "borderColor": 8,
+          "paddingLength": 10,
+          "content": "AMINA K.  /  3 MIN AGO\n\nBOOKING TIME MISMATCH\n\"I was told 11:00, but my\nconfirmation says 10:30.\"\n\nKNOWN BOOKING: 10:30"
+        },
+        {
+          "id": 3,
+          "name": "ftr",
+          "type": "text",
+          "x": 24,
+          "y": 248,
+          "width": 528,
+          "height": 28,
+          "isEventCapture": 0,
+          "textColor": 2,
+          "content": "TAP: OPEN DRAFT     DOUBLE TAP: BACK"
+        }
+      ]
+    },
+    {
+      "id": "03-draft-preview",
+      "name": "Draft preview",
+      "purpose": "Show origin and a short, non-editable preview; full editing remains on phone.",
+      "canvas": {
+        "width": 576,
+        "height": 288,
+        "coordinate_origin": "top-left"
+      },
+      "containers": [
+        {
+          "id": 1,
+          "name": "hdr",
+          "type": "text",
+          "x": 24,
+          "y": 14,
+          "width": 528,
+          "height": 30,
+          "isEventCapture": 0,
+          "textColor": 3,
+          "content": "RESPONSE PREVIEW  |  AI DRAFT"
+        },
+        {
+          "id": 2,
+          "name": "main",
+          "type": "text",
+          "x": 24,
+          "y": 60,
+          "width": 528,
+          "height": 166,
+          "isEventCapture": 1,
+          "textColor": 4,
+          "borderWidth": 1,
+          "borderColor": 8,
+          "paddingLength": 10,
+          "content": "\"Thanks for checking. Your\nconfirmed appointment is\n10:30. I can help clarify the\nchange with the team.\""
+        },
+        {
+          "id": 3,
+          "name": "ftr",
+          "type": "text",
+          "x": 24,
+          "y": 248,
+          "width": 528,
+          "height": 28,
+          "isEventCapture": 0,
+          "textColor": 2,
+          "content": "OPEN PHONE TO EDIT AND APPROVE"
+        }
+      ]
+    },
+    {
+      "id": "04-voice-ready",
+      "name": "Voice ready",
+      "purpose": "Explicit microphone activation. No auto-recording.",
+      "canvas": {
+        "width": 576,
+        "height": 288,
+        "coordinate_origin": "top-left"
+      },
+      "containers": [
+        {
+          "id": 1,
+          "name": "hdr",
+          "type": "text",
+          "x": 24,
+          "y": 14,
+          "width": 528,
+          "height": 30,
+          "isEventCapture": 0,
+          "textColor": 3,
+          "content": "VOICE INPUT"
+        },
+        {
+          "id": 2,
+          "name": "main",
+          "type": "text",
+          "x": 24,
+          "y": 60,
+          "width": 528,
+          "height": 166,
+          "isEventCapture": 1,
+          "textColor": 4,
+          "borderWidth": 1,
+          "borderColor": 8,
+          "paddingLength": 10,
+          "content": "MICROPHONE OFF\n\nReady when you are.\n\n> TAP TO START RECORDING"
+        },
+        {
+          "id": 3,
+          "name": "ftr",
+          "type": "text",
+          "x": 24,
+          "y": 248,
+          "width": 528,
+          "height": 28,
+          "isEventCapture": 0,
+          "textColor": 2,
+          "content": "MAX 40 SECONDS"
+        }
+      ]
+    },
+    {
+      "id": "05-voice-recording",
+      "name": "Voice recording",
+      "purpose": "Make active capture unmistakable and expose a deterministic stop action.",
+      "canvas": {
+        "width": 576,
+        "height": 288,
+        "coordinate_origin": "top-left"
+      },
+      "containers": [
+        {
+          "id": 1,
+          "name": "hdr",
+          "type": "text",
+          "x": 24,
+          "y": 14,
+          "width": 528,
+          "height": 30,
+          "isEventCapture": 0,
+          "textColor": 3,
+          "content": "VOICE INPUT"
+        },
+        {
+          "id": 2,
+          "name": "main",
+          "type": "text",
+          "x": 24,
+          "y": 60,
+          "width": 528,
+          "height": 166,
+          "isEventCapture": 1,
+          "textColor": 4,
+          "borderWidth": 2,
+          "borderColor": 12,
+          "paddingLength": 10,
+          "content": "RECORDING  /  MIC ACTIVE\n\n00:06  /  00:40\n\n> TAP TO STOP"
+        },
+        {
+          "id": 3,
+          "name": "ftr",
+          "type": "text",
+          "x": 24,
+          "y": 248,
+          "width": 528,
+          "height": 28,
+          "isEventCapture": 0,
+          "textColor": 2,
+          "content": "AUDIO BUFFERED IN MEMORY ONLY"
+        }
+      ]
+    },
+    {
+      "id": "06-transcript-preview",
+      "name": "Transcript preview",
+      "purpose": "Show a short transcript preview; move intent selection and full review to phone.",
+      "canvas": {
+        "width": 576,
+        "height": 288,
+        "coordinate_origin": "top-left"
+      },
+      "containers": [
+        {
+          "id": 1,
+          "name": "hdr",
+          "type": "text",
+          "x": 24,
+          "y": 14,
+          "width": 528,
+          "height": 30,
+          "isEventCapture": 0,
+          "textColor": 3,
+          "content": "TRANSCRIPT READY"
+        },
+        {
+          "id": 2,
+          "name": "main",
+          "type": "text",
+          "x": 24,
+          "y": 60,
+          "width": 528,
+          "height": 166,
+          "isEventCapture": 1,
+          "textColor": 4,
+          "borderWidth": 1,
+          "borderColor": 8,
+          "paddingLength": 10,
+          "content": "\"Can you confirm the\nappointment time? I thought\nit was moved to 11.\""
+        },
+        {
+          "id": 3,
+          "name": "ftr",
+          "type": "text",
+          "x": 24,
+          "y": 248,
+          "width": 528,
+          "height": 28,
+          "isEventCapture": 0,
+          "textColor": 2,
+          "content": "PHONE: CHOOSE REPLY OR INSTRUCTION"
+        }
+      ]
+    },
+    {
+      "id": "07-reply-status",
+      "name": "Reply status",
+      "purpose": "Report truthful outbox status without implying delivery or read receipt.",
+      "canvas": {
+        "width": 576,
+        "height": 288,
+        "coordinate_origin": "top-left"
+      },
+      "containers": [
+        {
+          "id": 1,
+          "name": "hdr",
+          "type": "text",
+          "x": 24,
+          "y": 14,
+          "width": 528,
+          "height": 30,
+          "isEventCapture": 0,
+          "textColor": 3,
+          "content": "REPLY STATUS"
+        },
+        {
+          "id": 2,
+          "name": "main",
+          "type": "text",
+          "x": 24,
+          "y": 60,
+          "width": 528,
+          "height": 166,
+          "isEventCapture": 1,
+          "textColor": 4,
+          "borderWidth": 1,
+          "borderColor": 8,
+          "paddingLength": 10,
+          "content": "REPLY SUBMITTED\n\nOUTBOX: QUEUED\n\nDELIVERY NOT CONFIRMED"
+        },
+        {
+          "id": 3,
+          "name": "ftr",
+          "type": "text",
+          "x": 24,
+          "y": 248,
+          "width": 528,
+          "height": 28,
+          "isEventCapture": 0,
+          "textColor": 2,
+          "content": "OWNER RESOLVES WHEN HANDLED"
+        }
+      ]
+    },
+    {
+      "id": "08-case-resolved",
+      "name": "Case resolved",
+      "purpose": "Explicit owner resolution confirmation.",
+      "canvas": {
+        "width": 576,
+        "height": 288,
+        "coordinate_origin": "top-left"
+      },
+      "containers": [
+        {
+          "id": 1,
+          "name": "hdr",
+          "type": "text",
+          "x": 24,
+          "y": 14,
+          "width": 528,
+          "height": 30,
+          "isEventCapture": 0,
+          "textColor": 3,
+          "content": "CASE 014  |  CLOSED"
+        },
+        {
+          "id": 2,
+          "name": "main",
+          "type": "text",
+          "x": 24,
+          "y": 60,
+          "width": 528,
+          "height": 166,
+          "isEventCapture": 1,
+          "textColor": 4,
+          "borderWidth": 1,
+          "borderColor": 8,
+          "paddingLength": 10,
+          "content": "CASE RESOLVED\n\nOWNER CONFIRMED\nHANDLING COMPLETE\n\nNO OPEN ACTION"
+        },
+        {
+          "id": 3,
+          "name": "ftr",
+          "type": "text",
+          "x": 24,
+          "y": 248,
+          "width": 528,
+          "height": 28,
+          "isEventCapture": 0,
+          "textColor": 2,
+          "content": "OWNER ACTION SAVED"
+        }
+      ]
+    }
+  ]
+}

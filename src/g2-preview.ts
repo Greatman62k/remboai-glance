@@ -46,16 +46,18 @@ export function readG2PreviewName(search: string): G2PreviewName | null {
 
 /** Load synthetic-only content before app.start so no saved live session is read. */
 export async function prepareG2Preview(app: GlanceAppController, route: G2PreviewName): Promise<void> {
+  const fixtures = app.fixtures
+  if (!fixtures) throw new Error('Synthetic fixtures are not available in this build.')
   app.enableSyntheticPreview()
   app.state.connection = 'development-fixtures'
   app.state.sessionPresent = false
   app.state.salonName = 'Synthetic cases'
-  app.state.inbox = await app.fixtures.getInbox()
-  app.state.schedule = await app.fixtures.getSchedule()
+  app.state.inbox = await fixtures.getInbox()
+  app.state.schedule = await fixtures.getSchedule()
   app.state.scheduleOffset = 0
   app.state.inboxStale = false
   app.state.selectedIndex = 0
-  app.state.caseData = await app.fixtures.getCase(FIXTURE_CASE_ID)
+  app.state.caseData = await fixtures.getCase(FIXTURE_CASE_ID)
   app.state.stale = false
   app.state.messagePage = 0
   app.state.messageTextPage = 0
@@ -87,7 +89,7 @@ export async function prepareG2Preview(app: GlanceAppController, route: G2Previe
       app.state.messagePage = Math.max(0, Math.ceil(app.state.caseData.context.length / CONTEXT_PAGE_SIZE) - 1)
       break
     case 'draft':
-      app.state.draft = await app.fixtures.createDraft(
+      app.state.draft = await fixtures.createDraft(
         FIXTURE_CASE_ID,
         app.state.caseData.version,
         'g2-native-preview',
@@ -96,7 +98,7 @@ export async function prepareG2Preview(app: GlanceAppController, route: G2Previe
       break
     case 'approval-review':
     case 'approval-confirm': {
-      app.state.draft = await app.fixtures.createDraft(
+      app.state.draft = await fixtures.createDraft(
         FIXTURE_CASE_ID,
         app.state.caseData.version,
         'g2-approval-preview',
@@ -132,7 +134,7 @@ export async function prepareG2Preview(app: GlanceAppController, route: G2Previe
       break
     case 'reply-status': {
       const selected = app.state.inbox.items[1]
-      const caseData = await app.fixtures.getCase(selected.case_id)
+      const caseData = await fixtures.getCase(selected.case_id)
       app.state.caseData = caseData
       app.state.reply = {
         reply_id: caseData.latest_reply!.reply_id,
@@ -151,10 +153,10 @@ export async function prepareG2Preview(app: GlanceAppController, route: G2Previe
       break
     }
     case 'reply-unknown': {
-      app.state.caseData = await app.fixtures.getCase(FIXTURE_UNKNOWN_CASE_ID)
+      app.state.caseData = await fixtures.getCase(FIXTURE_UNKNOWN_CASE_ID)
       const latestReply = app.state.caseData.latest_reply
       if (!latestReply) throw new Error('Synthetic unknown-reply fixture is missing its reply.')
-      app.state.reply = await app.fixtures.getReply(latestReply.reply_id)
+      app.state.reply = await fixtures.getReply(latestReply.reply_id)
       app.state.replyId = app.state.reply.reply_id
       app.state.screen = 'status'
       break
@@ -165,18 +167,18 @@ export async function prepareG2Preview(app: GlanceAppController, route: G2Previe
       app.state.acknowledgedUnknown = false
       break
     case 'resolve-unknown':
-      app.state.caseData = await app.fixtures.getCase(FIXTURE_UNKNOWN_CASE_ID)
+      app.state.caseData = await fixtures.getCase(FIXTURE_UNKNOWN_CASE_ID)
       app.state.screen = 'resolve'
       app.state.focusedAction = 0
       app.state.acknowledgedUnknown = false
       break
     case 'case-resolved':
-      await app.fixtures.resolveCase(FIXTURE_CASE_ID, {
+      await fixtures.resolveCase(FIXTURE_CASE_ID, {
         expected_version: app.state.caseData.version,
         reason: 'handled_in_person',
         acknowledge_unknown_reply: false,
       })
-      app.state.caseData = await app.fixtures.getCase(FIXTURE_CASE_ID)
+      app.state.caseData = await fixtures.getCase(FIXTURE_CASE_ID)
       app.state.screen = 'case'
       break
   }
