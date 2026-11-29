@@ -562,6 +562,10 @@ npm run pack             # build, verify, and package remboai-glance.ehpk with e
 
 `npm run check` runs the typecheck, tests, build, and both verification scripts. Backend changes that complement this client (ETag/`304`, CORS, `Retry-After`, remote device revoke) are described in [docs/BACKEND_PATCH_GUIDE.md](docs/BACKEND_PATCH_GUIDE.md). The whole `src` tree is type-checked with `strict` enabled.
 
+### Release the Even Hub package
+
+Push a version tag such as `v0.1.0` to run the release workflow. It reruns CI, checks that the tag matches both `package.json` and `app.json`, builds `remboai-glance.ehpk`, and attaches it to a GitHub Release. This publishes a downloadable package on GitHub; it does not upload, promote, or distribute the app through Even Hub. Update both app versions before creating the next tag.
+
 ### Open the simulator
 
 ```bash

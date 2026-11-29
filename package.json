@@ -14,7 +14,7 @@
     "check": "npm run typecheck:core && npm test && npm run build && npm run check:csp && npm run check:manifest",
     "check:csp": "node scripts/check-production-csp.mjs",
     "check:manifest": "tsx scripts/check-app-manifest.ts",
-    "pack": "npm run build && npm run check:csp && npm run check:manifest && evenhub pack app.json dist -o remboai-glance.ehpk"
+    "pack": "npm run build && npm run check:csp && npm run check:manifest && evenhub pack app.json dist --sdk-ver 0.0.16 -o remboai-glance.ehpk"
   },
   "devDependencies": {
     "@evenrealities/evenhub-cli": "^0.2.0",
