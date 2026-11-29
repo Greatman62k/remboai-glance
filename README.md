@@ -60,9 +60,7 @@ Glance does not mirror a messaging app on smart glasses. It gives a busy owner a
 
 ## Demo
 
-<!-- Add the 10 to 15 second simulator GIF here when the final capture is ready. The intended sequence is inbox, case, then exact-text approval review. -->
-
-**Demo video:** The public video link has not been added yet.
+**Demo video:** [Watch RemboAI Glance on Even Realities G2](https://youtu.be/GC5JCG9KSKU)
 
 The walkthrough follows one escalation from inbox to resolution: opening a case, reading its context, preparing a draft by voice, reviewing the exact text page by page, approving it, and checking the outcome.
 
@@ -220,6 +218,8 @@ The G2 display is a compact **576 × 288** surface. Glance uses four reusable na
 | Long press/release | Reserved for Even Hub's contextual menu. Glance does not use it for critical actions |
 
 On the inbox root, double-click invokes Even Hub's system exit confirmation. The same selection and activation model applies to supported G2 touch and ring event sources. Physical ring and temple behaviour still requires device validation. See [Verification and limitations](#verification-and-limitations).
+
+Case resolution is an exception to generic double-click activation: the owner selects a reason, then chooses the named **Confirm resolve** menu action. A generic double-click on the reason list cannot resolve the case.
 
 ### Exact-text approval
 
