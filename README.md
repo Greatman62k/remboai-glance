@@ -457,6 +457,7 @@ remboai-glance/
 │   ├── security-policy.ts
 │   ├── session.ts
 │   ├── simulator-audio-close.ts
+│   ├── simulator-audio-source.ts
 │   ├── state-view.ts
 │   ├── style.css
 │   ├── types.ts
@@ -478,6 +479,7 @@ remboai-glance/
 │   ├── security-policy.test.ts
 │   ├── session-api.test.ts
 │   ├── simulator-audio-close.test.ts
+│   ├── simulator-audio-source.test.ts
 │   ├── transcription-api.test.ts
 │   ├── unicode-safety.test.ts
 │   ├── voice-controller.test.ts
