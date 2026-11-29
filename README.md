@@ -132,6 +132,26 @@ Responsibility is split as follows:
 The normal operating loop stays on the glasses. The paired phone is not required to inspect a case, prepare a reply, review it, approve it, check its outcome, or resolve it.
 
 ```mermaid
+---
+config:
+  theme: base
+  look: classic
+  themeVariables:
+    background: "#FFFFFF"
+    textColor: "#000000"
+    lineColor: "#000000"
+    edgeLabelBackground: "#FFFFFF"
+    actorBkg: "#FFFFFF"
+    actorBorder: "#000000"
+    actorTextColor: "#000000"
+    actorLineColor: "#000000"
+    signalColor: "#000000"
+    signalTextColor: "#000000"
+    labelBoxBkgColor: "#FFFFFF"
+    labelBoxBorderColor: "#000000"
+    labelTextColor: "#000000"
+    loopTextColor: "#000000"
+---
 flowchart TD
     A[Customer sends a message] --> B[RemboAI receptionist processes the conversation]
     B --> C{Can the receptionist safely handle it?}
@@ -159,16 +179,18 @@ flowchart TD
     V -->|Unknown| X[Review warning and acknowledge uncertainty]
     X --> W
 
-    classDef external fill:#EAF1FF,stroke:#476AA8,color:#18263E,stroke-width:1px
-    classDef backend fill:#EEE9FA,stroke:#6B50A6,color:#29203F,stroke-width:1px
-    classDef owner fill:#FFF2D6,stroke:#B87912,color:#49330E,stroke-width:1px
-    classDef wearable fill:#E3F5F0,stroke:#267A69,color:#17372F,stroke-width:1px
-    classDef complete fill:#E8F5E9,stroke:#4F8A52,color:#1E3B22,stroke-width:1px
+    classDef external fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef backend fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef owner fill:#FFA500,stroke:#000000,color:#000000,stroke-width:1px
+    classDef wearable fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef complete fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef warning fill:#FF0000,stroke:#000000,color:#000000,stroke-width:1px
     class A external
     class B,C,D,K,O backend
-    class F,J,M,Q,R,T,V,X owner
+    class F,J,M,Q,R,T,V owner
     class G,H,I,L,N,P wearable
     class E,S,W complete
+    class X warning
 ```
 
 ### What the owner can do
@@ -279,6 +301,26 @@ Further safeguards:
 RemboAI Glance is a separate G2-facing client integrated with the existing RemboAI backend. The backend remains authoritative for salon ownership, case state, drafts, approval, outbox dispatch, reply status, and resolution.
 
 ```mermaid
+---
+config:
+  theme: base
+  look: classic
+  themeVariables:
+    background: "#FFFFFF"
+    textColor: "#000000"
+    lineColor: "#000000"
+    edgeLabelBackground: "#FFFFFF"
+    actorBkg: "#FFFFFF"
+    actorBorder: "#000000"
+    actorTextColor: "#000000"
+    actorLineColor: "#000000"
+    signalColor: "#000000"
+    signalTextColor: "#000000"
+    labelBoxBkgColor: "#FFFFFF"
+    labelBoxBorderColor: "#000000"
+    labelTextColor: "#000000"
+    loopTextColor: "#000000"
+---
 flowchart LR
     C[Customer] --> TG[Telegram in the demo]
     TG --> CH[RemboAI channel adapter]
@@ -298,11 +340,11 @@ flowchart LR
 
     WEB <-->|HTTPS API requests| API
 
-    classDef external fill:#EAF1FF,stroke:#476AA8,color:#18263E,stroke-width:1px
-    classDef backend fill:#EEE9FA,stroke:#6B50A6,color:#29203F,stroke-width:1px
-    classDef owner fill:#FFF2D6,stroke:#B87912,color:#49330E,stroke-width:1px
-    classDef wearable fill:#E3F5F0,stroke:#267A69,color:#17372F,stroke-width:1px
-    classDef complete fill:#E8F5E9,stroke:#4F8A52,color:#1E3B22,stroke-width:1px
+    classDef external fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef backend fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef owner fill:#FFA500,stroke:#000000,color:#000000,stroke-width:1px
+    classDef wearable fill:#0000FF,stroke:#000000,color:#FFFFFF,stroke-width:1px
+    classDef complete fill:#008000,stroke:#000000,color:#FFFFFF,stroke-width:1px
     class C,TG external
     class CH,RB,API backend
     class CASE owner
