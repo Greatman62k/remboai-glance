@@ -1,6 +1,6 @@
 import { EventSourceType } from '@evenrealities/even_hub_sdk'
 import { GlanceApiClient, ApiError, userMessageForError, type GlanceApi } from './client.ts'
-import { DEMO_FIXTURES_ENABLED, FIXTURES_AVAILABLE } from './config.ts'
+import { DEMO_FIXTURES_ENABLED, FIXTURES_AVAILABLE, SIMULATOR_AUDIO_SOURCE_FALLBACK_ENABLED } from './config.ts'
 import { DemoFixtures } from './demo-fixtures.ts'
 import { PhysicalPressDeduplicator, RING_EVENT_SOURCE, type GlanceInput } from './evenhub-events.ts'
 import { AudioCaptureError, G2PcmCapture, type AudioInputControl, type CaptureStopReason, type CaptureStopRequest } from './audio-capture.ts'
@@ -32,6 +32,7 @@ const REASONS: Array<{ value: ResolveReason; label: string }> = [
   { value: 'no_action_needed', label: 'No action needed' },
   { value: 'other', label: 'Other' },
 ]
+const AUDIO_INPUT_LABEL = SIMULATOR_AUDIO_SOURCE_FALLBACK_ENABLED ? 'simulator host microphone' : 'G2 microphone'
 
 function dateTime(iso: string): string {
   const date = new Date(iso)
@@ -276,7 +277,7 @@ export class GlanceAppController {
       return
     }
     if (!this.state.glassesAvailable || !this.audioControl) {
-      this.failLocal('The G2 microphone is unavailable until the Even Hub startup page is ready and glasses are connected.', 'microphone_unavailable')
+      this.failLocal(`The ${AUDIO_INPUT_LABEL} is unavailable until the Even Hub startup page is ready and glasses are connected.`, 'microphone_unavailable')
       return
     }
     if (!this.foreground || document.visibilityState === 'hidden') {
@@ -294,7 +295,7 @@ export class GlanceAppController {
     this.state.voiceTranscript = ''
     this.state.voiceSimulation = false
     this.state.voiceError = ''
-    this.state.message = 'Starting the G2 microphone…'
+    this.state.message = `Starting the ${AUDIO_INPUT_LABEL}…`
     this.state.screen = 'voice'
     this.render()
     try {
@@ -322,7 +323,7 @@ export class GlanceAppController {
       } else {
         this.state.voicePhase = 'recording'
         this.state.voiceError = ''
-        this.state.message = 'Microphone active. Speak briefly, then stop to transcribe.'
+        this.state.message = `${SIMULATOR_AUDIO_SOURCE_FALLBACK_ENABLED ? 'Simulator host microphone' : 'G2 microphone'} active. Speak briefly, then stop to transcribe.`
       }
     } catch (error) {
       if (generation !== this.voiceGeneration) return
@@ -379,7 +380,7 @@ export class GlanceAppController {
     if (this.voiceCapture.phase !== 'recording') return
     const generation = this.voiceGeneration
     this.state.voicePhase = 'stopping'
-    this.state.message = 'Stopping the G2 microphone…'
+    this.state.message = `Stopping the ${AUDIO_INPUT_LABEL}…`
     this.render()
     const work = (async () => {
       let captured: Awaited<ReturnType<G2PcmCapture['stop']>> = null
@@ -426,7 +427,7 @@ export class GlanceAppController {
         this.state.voiceError = shutdownUnconfirmed
           ? 'Even Hub did not confirm microphone shutdown. Keep Glance open and reconnect the glasses before recording again.'
           : microphoneStopFailed
-          ? 'The G2 microphone did not stop on the first attempt. Audio was cleared and not sent. The microphone is now closed; reconnect the glasses if the issue repeats.'
+          ? `The ${AUDIO_INPUT_LABEL} did not stop on the first attempt. Audio was cleared and not sent. The input is now closed; reconnect the glasses if the issue repeats.`
           : error instanceof ApiError
           ? userMessageForError(error.code)
           : 'Transcription could not be completed. The recording was cleared; start a new recording if you want to try again.'
@@ -564,9 +565,9 @@ export class GlanceAppController {
 
   private markMicrophoneShutdownUnconfirmed(): void {
     this.state.glassesAvailable = false
-    this.state.glassesStatus = 'G2 microphone shutdown was not confirmed. Keep Glance open and reconnect the glasses before recording again.'
+    this.state.glassesStatus = `${AUDIO_INPUT_LABEL} shutdown was not confirmed. Keep Glance open and reconnect the glasses before recording again.`
     this.state.voicePhase = 'error'
-    this.state.voiceError = 'Even Hub did not confirm microphone shutdown. Keep Glance open and reconnect the glasses before recording again.'
+    this.state.voiceError = `Even Hub did not confirm ${AUDIO_INPUT_LABEL} shutdown. Keep Glance open and reconnect the glasses before recording again.`
   }
 
   async handleGlassesInput(input: GlanceInput): Promise<void> {
@@ -628,6 +629,27 @@ export class GlanceAppController {
       const items = this.state.inbox?.items ?? []
       const index = items.findIndex((item) => input.selectedItemName?.startsWith(item.customer_label))
       if (index >= 0) this.state.selectedIndex = index
+    }
+
+    // Choice-list selection is authoritative input too. Keep the app state in
+    // sync with the native highlight, especially for resolve reasons and the
+    // final approval choice. The resolve screen's command is menu-only below:
+    // a generic double-click must never resolve a case by inheriting index 0.
+    const listIndex = 'selectedIndex' in input ? input.selectedIndex : undefined
+    if (this.state.screen === 'resolve') {
+      if (Number.isInteger(listIndex) && (listIndex as number) >= 0 && (listIndex as number) < REASONS.length) {
+        this.state.resolveReason = REASONS[listIndex as number].value
+        this.render()
+        if (input.kind === 'click' || input.kind === 'double_click' || input.kind === 'scroll_up' || input.kind === 'scroll_down') return
+      }
+      if (input.kind === 'click' || input.kind === 'double_click') return
+    } else if (this.state.screen === 'approval' && this.state.approvalStage === 'confirm' && Number.isInteger(listIndex)) {
+      const count = this.glassActionCount()
+      if ((listIndex as number) >= 0 && (listIndex as number) < count) {
+        this.state.focusedAction = listIndex as number
+        this.render()
+        if (input.kind === 'click' || input.kind === 'scroll_up' || input.kind === 'scroll_down') return
+      }
     }
 
     if (input.kind === 'scroll_up' || input.kind === 'scroll_down') {
@@ -1238,16 +1260,10 @@ export class GlanceAppController {
         if (selected === 2) { this.state.screen = 'case'; this.render(); return }
         break
       case 'resolve':
-        if (selected === 1) { this.cancelResolve(); return }
-        if (this.state.caseData?.latest_reply?.state === 'unknown' && !this.state.acknowledgedUnknown) {
-          this.state.acknowledgedUnknown = true
-          this.state.focusedAction = 0
-          this.state.message = 'Uncertainty acknowledged. Confirm resolution in a separate action.'
-          this.render()
-          return
-        }
-        if (selected === 0) return this.resolveCase()
-        break
+        // Resolution is activated only by selecting the explicitly labelled
+        // native-menu action. A generic double-click on the reason list is not
+        // confirmation, even when the first row happens to be highlighted.
+        return
       case 'pair': return
     }
   }
@@ -1266,7 +1282,7 @@ export class GlanceAppController {
       case 'voice': return this.state.voicePhase === 'transcript_ready' ? 3 : 2
       case 'draft': return needsGlassesReviewCopy(this.state.editorText || this.state.draft?.text || '') ? 4 : 3
       case 'approval': return this.state.approvalStage === 'review' ? 1 : hasUncertainApproval(this.state)
-        ? 3 : (this.canApproveFromGlasses() ? 2 : 1)
+        ? 3 : 2
       case 'status': return 3
       case 'resolve': return 2
       case 'schedule': return 1 + (this.state.scheduleOffset > 0 ? 1 : 0) + (this.state.schedule?.has_more ? 1 : 0)
@@ -1372,10 +1388,10 @@ export class GlanceAppController {
     if (itemId === G2_MENU.approvalRetry && this.state.screen === 'approval' && hasUncertainApproval(this.state)) return this.retryUncertainAction()
     if (itemId === G2_MENU.approvalCancel && this.state.screen === 'approval') return this.returnToDraft()
     if (itemId === G2_MENU.statusCheck && this.state.screen === 'status') return this.checkReplyStatus()
-    if (itemId === G2_MENU.reasonHandled) this.state.resolveReason = 'handled_in_person'
-    else if (itemId === G2_MENU.reasonUpdated) this.state.resolveReason = 'customer_updated'
-    else if (itemId === G2_MENU.reasonNoAction) this.state.resolveReason = 'no_action_needed'
-    else if (itemId === G2_MENU.reasonOther) this.state.resolveReason = 'other'
+    if (this.state.screen === 'resolve' && itemId === G2_MENU.reasonHandled) this.state.resolveReason = 'handled_in_person'
+    else if (this.state.screen === 'resolve' && itemId === G2_MENU.reasonUpdated) this.state.resolveReason = 'customer_updated'
+    else if (this.state.screen === 'resolve' && itemId === G2_MENU.reasonNoAction) this.state.resolveReason = 'no_action_needed'
+    else if (this.state.screen === 'resolve' && itemId === G2_MENU.reasonOther) this.state.resolveReason = 'other'
     else if (itemId === G2_MENU.resolveAcknowledge && this.state.screen === 'resolve') {
       this.state.acknowledgedUnknown = true
       this.state.focusedAction = 0

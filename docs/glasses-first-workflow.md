@@ -41,7 +41,7 @@ The backend remains authoritative. Drafts, approval, idempotency, outbox dispatc
 | Long press/release | Owned by Even Hub's contextual-menu interaction; never used as an application-critical action |
 | Root-page double-click | Call `shutDownPageContainer(1)` and leave exit confirmation to Even Hub |
 
-The same selection and activation rules apply to supported G2 touch and ring events. The event handler accepts the SDK's source-tagged envelopes, preserves a native list selection when a zero-valued click field is omitted, ignores non-input envelopes, and suppresses only duplicate cross-envelope press echoes. An audio event cannot become a click.
+The same selection and activation rules apply to supported G2 touch and ring events. The event handler accepts the SDK's source-tagged envelopes, preserves a native list selection when a zero-valued click field is omitted, ignores non-input envelopes, and suppresses duplicate cross-envelope press echoes. An audio event cannot become a click. Case resolution is confirmed only through the named **Confirm resolve** menu action; a generic double-click on the reason list cannot resolve the case.
 
 Voice begins at a microphone-off ready state. Only the explicit Start action opens `AudioInputSource.Glasses`. Stop, cancel, backgrounding, navigation, session loss, capture errors, or page exit close capture. Capture is never resumed automatically.
 

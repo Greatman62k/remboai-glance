@@ -5,6 +5,7 @@ import {
   MenuItemProperty,
   TextContainerProperty,
 } from '@evenrealities/even_hub_sdk'
+import { SIMULATOR_AUDIO_SOURCE_FALLBACK_ENABLED } from './config.ts'
 import type { AppStateView } from './state-view.ts'
 import { caseAttentionLabel, caseAttentionTier, categoryLabel, channelLabel, CONTEXT_PAGE_SIZE, messagePage, presentReplyState } from './workflow.ts'
 import { canUseTranscriptAsInstruction } from './voice-intents.ts'
@@ -660,6 +661,7 @@ function progressBar(ratio: number, width = 26): string {
 
 function voicePage(state: GlassesState): GlassesPage {
   const phase = state.voicePhase
+  const hostAudio = SIMULATOR_AUDIO_SOURCE_FALLBACK_ENABLED && !state.voiceSimulation
   if (phase === 'transcript_ready') {
     const pages = paginateGlassesText(asciiFirmwareText(state.voiceTranscript), CHARS_PER_LINE, REVIEW_LINES)
     const page = Math.min(Math.max(0, Math.floor(state.transcriptPage) || 0), pages.length - 1)
@@ -671,7 +673,7 @@ function voicePage(state: GlassesState): GlassesPage {
       [G2_MENU.transcriptInstruction, canRevise ? 'Use as instruction' : 'Draft needed'],
       [G2_MENU.voiceCancel, 'Cancel'],
     ]
-    return pageWithZones('transcript-preview', appHeader(state, `Transcript | ${state.voiceSimulation ? 'Simulated' : 'Not sent'}`),
+    return pageWithZones('transcript-preview', appHeader(state, `Transcript | ${state.voiceSimulation ? 'Simulated' : hostAudio ? 'Host mic · not sent' : 'Not sent'}`),
       pages[page], pages.length > 1 ? `Page ${page + 1}/${pages.length}` : 'Not sent', 'Use menu to choose', {
         menu, key: canRevise ? 'transcript-ai' : 'transcript-manual',
       })
@@ -680,14 +682,15 @@ function voicePage(state: GlassesState): GlassesPage {
     const body = state.voiceSimulation
       ? `${formatDuration(state.voiceDurationMs)} / 00:40\nSimulation only\n${progressBar(state.voiceDurationMs / 40_000)}`
       : `${formatDuration(state.voiceDurationMs)} / 00:40\n${levelMeter(state.voiceLevels)}\n${progressBar(state.voiceDurationMs / 40_000)}`
-    return pageWithZones('voice-recording', appHeader(state, `Voice input | ${state.voiceSimulation ? `${G2_MARK.micOff} Simulation` : `${G2_MARK.micOn} Recording`}`),
-      body, state.voiceSimulation ? 'No audio buffered' : 'Audio stays in memory', 'Use menu to stop', {
+    return pageWithZones('voice-recording', appHeader(state, `Voice input | ${state.voiceSimulation ? `${G2_MARK.micOff} Simulation` : hostAudio ? 'Host mic active' : `${G2_MARK.micOn} Recording`}`),
+      body, state.voiceSimulation ? 'No audio buffered' : hostAudio ? 'Simulator host audio' : 'Audio stays in memory', 'Use menu to stop', {
         recording: true,
         menu: [[G2_MENU.voiceStop, 'Stop and review'], [G2_MENU.voiceCancel, 'Cancel recording']], key: 'recording',
       })
   }
   if (phase === 'starting' || phase === 'stopping' || phase === 'transcribing') {
-    const label = phase === 'starting' ? 'Starting microphone' : phase === 'stopping' ? 'Stopping microphone' : 'Transcribing'
+    const label = phase === 'starting' ? hostAudio ? 'Starting host mic' : 'Starting microphone'
+      : phase === 'stopping' ? hostAudio ? 'Stopping host mic' : 'Stopping microphone' : 'Transcribing'
     return pageWithZones('voice-ready', appHeader(state, `Voice input | ${label}`),
       `${label}\n${'○ ● ○'}`, 'Audio is not saved', 'Please wait', { key: phase })
   }
@@ -697,8 +700,8 @@ function voicePage(state: GlassesState): GlassesPage {
         menu: [[G2_MENU.voiceStart, 'Start again'], [G2_MENU.voiceCancel, 'Back to case']], key: 'error',
       })
   }
-  return pageWithZones('voice-ready', appHeader(state, `Voice input | ${G2_MARK.micOff} Mic off`),
-    `${state.voiceSimulation ? 'Simulation only\n' : ''}Ready to dictate.\nUp to 40 seconds.`, 'Audio stays in memory', 'Use menu to start', {
+  return pageWithZones('voice-ready', appHeader(state, `Voice input | ${G2_MARK.micOff} ${hostAudio ? 'Host mic off' : 'Mic off'}`),
+    `${state.voiceSimulation ? 'Simulation only\n' : hostAudio ? 'Host mic · simulator only\n' : ''}Ready to dictate.\nUp to 40 seconds.`, hostAudio ? 'Host audio · not G2' : 'Audio stays in memory', 'Use menu to start', {
       menu: [[G2_MENU.voiceStart, 'Start recording'], [G2_MENU.voiceCancel, 'Back to case']],
       key: 'ready',
     })
@@ -826,15 +829,18 @@ function resolvePage(state: GlassesState): GlassesPage {
       key: 'resolve-unknown-ack',
     })
 
-  const menu: MenuEntry[] = RESOLVE_REASONS.map(([, label, id]) => [id, label])
-  menu.push([G2_MENU.resolveConfirm, 'Confirm resolve'])
-  menu.push([G2_MENU.resolveCancel, 'Cancel'])
+  // Reason choices are shown in the native list above. Keep the OS menu short
+  // so both explicit actions remain visible and reachable on the device.
+  const menu: MenuEntry[] = [
+    [G2_MENU.resolveConfirm, 'Confirm resolve'],
+    [G2_MENU.resolveCancel, 'Cancel'],
+  ]
   const warningDetail = state.acknowledgedUnknown ? 'Uncertainty acknowledged. The customer may have received the reply.'
     : replyState === 'queued' ? 'Queued reply will be cancelled and not sent.'
       : replyState === 'sending' ? 'Reply is sending. Wait before resolving.' : ''
   return pageWithChoices('resolve', appHeader(state, header), RESOLVE_REASONS.map(([, label]) => label),
     `Reason ${reasonIndex + 1}/${RESOLVE_REASONS.length}${state.resolveReason === 'other' && state.resolveNote ? ` | ${compactLine(state.resolveNote, 12)}` : ''}`,
-    'Use menu to confirm', menu, `resolve-${warning ? 'warn' : 'ok'}-ack-${state.acknowledgedUnknown}`, warningDetail)
+    'Menu: confirm or cancel', menu, `resolve-${warning ? 'warn' : 'ok'}-ack-${state.acknowledgedUnknown}`, warningDetail)
 }
 
 export function buildGlassesPage(state: GlassesState): GlassesPage {

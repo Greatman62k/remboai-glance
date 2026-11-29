@@ -6,7 +6,11 @@ import {
   TextContainerUpgrade,
   waitForEvenAppBridge,
 } from '@evenrealities/even_hub_sdk'
-import { API_BASE, SIMULATOR_AUDIO_CLOSE_FALLBACK_ENABLED } from './config.ts'
+import {
+  API_BASE,
+  SIMULATOR_AUDIO_CLOSE_FALLBACK_ENABLED,
+  SIMULATOR_AUDIO_SOURCE_FALLBACK_ENABLED,
+} from './config.ts'
 import { GlanceAppController } from './app.ts'
 import { LatestOnlyDisplayWriter } from './display-writer.ts'
 import { parseEvenHubEvent } from './evenhub-events.ts'
@@ -14,6 +18,7 @@ import { glassesPageToPayload, glassesPagesHaveSameLayout, type GlassesPage } fr
 import { PermanentDisplayError, validateGlassesPage } from './page-validation.ts'
 import { runtimeMetrics } from './runtime-metrics.ts'
 import { SimulatorAudioCloseFallback } from './simulator-audio-close.ts'
+import { resolveSimulatorAudioSource } from './simulator-audio-source.ts'
 import './style.css'
 
 const appElement = document.querySelector<HTMLElement>('#app')
@@ -215,9 +220,12 @@ async function connectGlasses(): Promise<void> {
     // handles omitted CLICK_EVENT=0 and the controller deduplicates echoes.
     const unsubscribe = bridge.onEvenHubEvent((event) => {
       const parsed = parseEvenHubEvent(event)
-      if (parsed?.kind === 'audio') simulatorAudioClose.observeAudio(parsed.source)
+      const input = parsed?.kind === 'audio'
+        ? { ...parsed, source: resolveSimulatorAudioSource(parsed.source, SIMULATOR_AUDIO_SOURCE_FALLBACK_ENABLED) }
+        : parsed
+      if (input?.kind === 'audio') simulatorAudioClose.observeAudio(input.source)
       if (pageHidden) return
-      if (parsed) void app.handleGlassesInput(parsed)
+      if (input) void app.handleGlassesInput(input)
     })
     bridgeUnsubscribers.push(unsubscribe)
   } catch (error) {

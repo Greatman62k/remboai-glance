@@ -3,7 +3,7 @@ import test from 'node:test'
 import { AudioInputSource } from '@evenrealities/even_hub_sdk'
 import { GlanceAppController } from '../src/app.ts'
 import { ApiError, type GlanceApi } from '../src/client.ts'
-import { paginateGlassesApprovalText } from '../src/glasses-ui.ts'
+import { G2_MENU, paginateGlassesApprovalText } from '../src/glasses-ui.ts'
 import { type CaseData, type DraftData, type InboxData, type ReplyData } from '../src/types.ts'
 
 class MemoryStorage {
@@ -322,7 +322,7 @@ test('G2-only workflow opens context, drafts by voice, reviews exact pages, queu
     await flow.down() // Select a reason without opening the phone.
     assert.match(flow.text(), /Customer updated/)
     assert.equal(flow.calls.filter((call) => call.name === 'resolveCase').length, 0)
-    await flow.double()
+    await flow.app.handleGlassesInput({ kind: 'menu', itemId: G2_MENU.resolveConfirm, source: null })
     assert.equal(flow.calls.filter((call) => call.name === 'resolveCase').length, 1)
     assert.equal((flow.calls.find((call) => call.name === 'resolveCase')!.args[1] as { reason: string }).reason, 'customer_updated')
     assert.equal(flow.currentCase().version, 7)
@@ -396,11 +396,11 @@ test('G2 unknown-send resolution needs a distinct acknowledgement before the res
     await flow.double()
     assert.match(flow.text(), /Customer may or may not have received it/)
     assert.equal(flow.calls.filter((call) => call.name === 'resolveCase').length, 0)
-    await flow.double()
+    await flow.app.handleGlassesInput({ kind: 'menu', itemId: G2_MENU.resolveAcknowledge, source: null })
     assert.equal(flow.app.state.acknowledgedUnknown, true)
     assert.equal(flow.calls.filter((call) => call.name === 'resolveCase').length, 0)
     assert.match(flow.text(), /acknowledged/i)
-    await flow.double()
+    await flow.app.handleGlassesInput({ kind: 'menu', itemId: G2_MENU.resolveConfirm, source: null })
     const request = flow.calls.find((call) => call.name === 'resolveCase')
     assert.ok(request)
     assert.equal((request!.args[1] as { acknowledge_unknown_reply: boolean }).acknowledge_unknown_reply, true)

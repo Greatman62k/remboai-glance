@@ -227,7 +227,7 @@ test('failed G2 microphone activation stays stopped and never renders an active 
   }
 })
 
-test('resolve entry normalizes the case action; cancel returns without resolving and confirm resolves exactly once', async () => {
+test('resolve requires explicit menu confirmation and native reason selection stays synchronized', async () => {
   const calls: Array<{ method: string; body?: unknown }> = []
   const api = {
     getCase: async () => { calls.push({ method: 'getCase' }); return { ...caseData } },
@@ -249,6 +249,15 @@ test('resolve entry normalizes the case action; cancel returns without resolving
     assert.equal(app.state.screen, 'resolve')
     assert.equal(app.state.focusedAction, 0)
     assert.deepEqual(menuLabels(app).slice(-2), ['Confirm resolve', 'Cancel'])
+    assert.equal(calls.some((call) => call.method === 'resolveCase'), false)
+
+    await app.handleGlassesInput({ kind: 'click', source: null, envelope: 'listEvent', selectedIndex: 2 })
+    assert.equal(app.state.resolveReason, 'no_action_needed')
+    assert.match(app.getGlassText(), /Reason 3\/4/)
+
+    // A generic double-click while the reason list is open is not a resolve confirmation.
+    await app.handleGlassesInput({ kind: 'double_click', source: null, envelope: 'sysEvent' })
+    assert.equal(app.state.screen, 'resolve')
     assert.equal(calls.some((call) => call.method === 'resolveCase'), false)
 
     await app.handleGlassesInput({ kind: 'menu', itemId: G2_MENU.resolveCancel, source: null })
@@ -286,9 +295,38 @@ test('invalid resolve action is visibly rejected and cannot resolve a case', asy
     ;(app as unknown as { render(): void }).render()
     assert.deepEqual(menuLabels(app).slice(-2), ['Confirm resolve', 'Cancel'])
     await app.handleGlassesInput({ kind: 'double_click', source: null, envelope: 'sysEvent' })
-    assert.equal(app.state.focusedAction, 1)
-    assert.equal(app.state.screen, 'case')
+    assert.equal(app.state.focusedAction, 99)
+    assert.equal(app.state.screen, 'resolve')
     assert.equal(resolves, 0)
+    await app.handleGlassesInput({ kind: 'menu', itemId: G2_MENU.resolveCancel, source: null })
+    assert.equal(app.state.screen, 'case')
+  } finally {
+    await app.dispose()
+    restore()
+  }
+})
+
+test('approval choice-list selection controls the final action instead of a stale focus index', async () => {
+  let approvals = 0
+  const { app, restore } = makeApp({
+    approveReply: async () => {
+      approvals += 1
+      return { reply_id: 'reply-test', state: 'queued' as const, case_version: caseData.version + 1 }
+    },
+  } as unknown as GlanceApi)
+  try {
+    app.state.screen = 'approval'
+    app.state.draft = { ...aiDraft }
+    app.state.approvalText = aiDraft.text
+    app.state.approvalStage = 'confirm'
+    app.state.focusedAction = 0
+    ;(app as unknown as { render(): void }).render()
+
+    await app.handleGlassesInput({ kind: 'click', source: null, envelope: 'listEvent', selectedIndex: 1 })
+    assert.equal(app.state.focusedAction, 1)
+    await app.handleGlassesInput({ kind: 'double_click', source: null, envelope: 'sysEvent' })
+    assert.equal(approvals, 0)
+    assert.equal(app.state.screen, 'draft')
   } finally {
     await app.dispose()
     restore()

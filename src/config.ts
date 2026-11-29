@@ -4,6 +4,7 @@ const viteEnv = (import.meta as ImportMeta & {
     VITE_GLANCE_API_BASE?: string
     VITE_GLANCE_DEMO_FIXTURES?: string
     VITE_GLANCE_SIMULATOR_AUDIO_CLOSE_FALLBACK?: string
+    VITE_GLANCE_SIMULATOR_AUDIO_SOURCE_FALLBACK?: string
   }
 }).env
 
@@ -45,6 +46,9 @@ export const DEMO_FIXTURES_ENABLED = viteEnv?.VITE_GLANCE_DEMO_FIXTURES === 'tru
 export const DEVELOPMENT_BUILD = viteEnv?.DEV === true
 export const SIMULATOR_AUDIO_CLOSE_FALLBACK_ENABLED = DEVELOPMENT_BUILD &&
   viteEnv?.VITE_GLANCE_SIMULATOR_AUDIO_CLOSE_FALLBACK === 'true'
+/** Maps source-less simulator 0.9.5 PCM to the explicitly requested glasses input in local dev only. */
+export const SIMULATOR_AUDIO_SOURCE_FALLBACK_ENABLED = DEVELOPMENT_BUILD &&
+  viteEnv?.VITE_GLANCE_SIMULATOR_AUDIO_SOURCE_FALLBACK === 'true'
 /** Production Vite builds drop the synthetic fixtures; the dev server, tests and the explicit flag keep them. */
 // Written with direct `import.meta.env.X` reads so Vite statically replaces them and the
 // production bundler can drop the fixtures. Outside Vite (unit tests) `env` is undefined.
