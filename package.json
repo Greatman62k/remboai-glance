@@ -17,11 +17,11 @@
     "pack": "npm run build && npm run check:csp && npm run check:manifest && evenhub pack app.json dist --sdk-ver 0.0.16 -o remboai-glance.ehpk"
   },
   "devDependencies": {
-    "@evenrealities/evenhub-cli": "^0.2.0",
+    "@evenrealities/evenhub-cli": "^0.3.1",
     "@evenrealities/evenhub-simulator": "^0.9.5",
     "tsx": "^4.23.15",
     "typescript": "~7.0.2",
-    "vite": "^8.3.6"
+    "vite": "^8.4.2"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16"
