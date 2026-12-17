@@ -443,7 +443,6 @@ remboai-glance/
 │   ├── audio-capture.ts
 │   ├── client.ts
 │   ├── config.ts
-│   ├── counter.ts
 │   ├── demo-fixtures.ts
 │   ├── display-writer.ts
 │   ├── evenhub-events.ts
@@ -664,7 +663,7 @@ Thanks to Even Realities for the Even Hub SDK and simulator used to build and te
 
 ## License
 
-Released under the MIT License. Copyright (c) 2026 RemboAI. See the full [MIT License](LICENSE).
+Released under the GNU General Public License v3. Copyright (c) 2026 RemboAI. See the full [GNU GPLv3 License](LICENSE).
 
 ---
 
